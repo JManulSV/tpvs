@@ -64,9 +64,6 @@ export function DeliveryReturnSplit({
     ...(serverError && !split.errors.some((error) => error.code === serverError.code) ? [serverError] : []),
   ];
 
-  const transferPercent = split.returnCents > 0
-    ? Math.max(0, Math.min(100, Math.round((split.transferCents / split.returnCents) * 100)))
-    : 0;
   const allTransfer = split.requestedCashCents === 0;
   const allCash = split.requestedCashCents === split.returnCents;
 
@@ -149,30 +146,61 @@ export function DeliveryReturnSplit({
           {errors.length > 0 && <SplitErrors errors={errors} />}
         </div>
 
-        <div className="min-w-0">
-          <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-primary">
-            <div className="bg-brand-sky" style={{ width: `${transferPercent}%` }} />
-          </div>
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs/4 font-medium text-muted-foreground">
-            <span><Dot className="bg-brand-sky" />Transferencia {transferPercent}%</span>
-            <span><Dot className="bg-primary" />Efectivo {100 - transferPercent}%</span>
-          </p>
-          <dl className="mt-4 flex flex-col">
-            <LedgerRow label="Retorno oficial" value={formatMoney(officialAmount)} />
-            <LedgerRow label="Por transferencia" value={`− ${formatMoney(amounts.transferAmount)}`} />
-            <LedgerRow label="Efectivo que pide el cliente" value={formatMoney(centsToAmount(split.requestedCashCents))} />
-            <LedgerRow
-              label={`Comisión extra · ${split.percentage ?? "—"}%`}
-              value={`− ${formatMoney(amounts.cashCommission)}`}
-            />
-            <div className="mt-1 flex items-baseline justify-between gap-3 rounded-md bg-accent px-3.5 py-3 text-accent-foreground">
-              <dt className="text-[13px]/5 font-semibold">Efectivo a entregar</dt>
-              <dd className="text-base/6 font-bold tabular-nums">{formatMoney(amounts.cashAmount)}</dd>
-            </div>
-          </dl>
-        </div>
+        <ReturnSplitSummary
+          cashAmount={amounts.cashAmount}
+          cashCommission={amounts.cashCommission}
+          percentage={split.percentage}
+          requestedCashAmount={centsToAmount(split.requestedCashCents)}
+          returnAmount={officialAmount}
+          transferAmount={amounts.transferAmount}
+        />
       </fieldset>
     </section>
+  );
+}
+
+/** Proportion bar and the ledger from the official return to the cash to deliver. Read-only. */
+export function ReturnSplitSummary({
+  returnAmount,
+  transferAmount,
+  requestedCashAmount,
+  percentage,
+  cashCommission,
+  cashAmount,
+}: {
+  returnAmount: string;
+  transferAmount: string;
+  requestedCashAmount: string;
+  /** Canonical "10.00", or null while it is invalid. */
+  percentage: string | null;
+  cashCommission: string;
+  cashAmount: string;
+}) {
+  const returnCents = toCents(returnAmount);
+  const transferPercent = returnCents > 0
+    ? Math.max(0, Math.min(100, Math.round((toCents(transferAmount) / returnCents) * 100)))
+    : 0;
+
+  return (
+    <div className="min-w-0">
+      <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-primary">
+        <div className="bg-brand-sky" style={{ width: `${transferPercent}%` }} />
+      </div>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs/4 font-medium text-muted-foreground">
+        <span><Dot className="bg-brand-sky" />Transferencia {transferPercent}%</span>
+        <span><Dot className="bg-primary" />Efectivo {100 - transferPercent}%</span>
+      </p>
+      <dl className="mt-4 flex flex-col">
+        <LedgerRow label="Retorno oficial" value={formatMoney(returnAmount)} />
+        <LedgerRow label="Por transferencia" value={`− ${formatMoney(transferAmount)}`} />
+        <LedgerRow label="Efectivo que pide el cliente" value={formatMoney(requestedCashAmount)} />
+        <LedgerRow label={`Comisión extra · ${percentage ?? "—"}%`} value={`− ${formatMoney(cashCommission)}`} />
+        <div className="mt-1 flex items-baseline justify-between gap-3 rounded-md bg-accent px-3.5 py-3 text-accent-foreground">
+          <dt className="text-[13px]/5 font-semibold">Efectivo a entregar</dt>
+          <dd className="text-base/6 font-bold tabular-nums">{formatMoney(cashAmount)}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 

@@ -1,19 +1,24 @@
 "use client";
 
-import { Banknote, Coins, Minus, Plus } from "lucide-react";
+import { ArrowRightLeft, Banknote, CircleX, Coins, Info, Minus, Plus, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
 import { cardSurface, focusRing } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { centsToAmount, parseQuantityInput, stepQuantity, toCents } from "../utils";
+import { centsToAmount, parseQuantityInput, stepQuantity, toCents, type CashCheck } from "../utils";
 import { DeliverySectionHeader } from "./delivery-section-header";
 
 export type CashBreakdownRow = { value: string; quantity: string };
 
 type DeliveryCashBreakdownProps = {
+  /** "cash": reconcile against the cash to deliver; "transfer": no cash; "invalid": fix the split first. */
+  mode: "cash" | "transfer" | "invalid";
+  cashToDeliverCents: number;
+  documentAmount: string;
+  cash: CashCheck;
   denominations: CashBreakdownRow[];
   onQuantityChange: (index: number, quantity: string) => void;
   quantityError?: (index: number) => string | undefined;
-  excessCents: number;
   customerWillGiveChange: boolean;
   onCustomerWillGiveChangeChange: (willGiveChange: boolean) => void;
   disabled?: boolean;
@@ -28,10 +33,13 @@ function subtotalCents(rows: Array<{ row: CashBreakdownRow }>): number {
 }
 
 export function DeliveryCashBreakdown({
+  mode,
+  cashToDeliverCents,
+  documentAmount,
+  cash,
   denominations,
   onQuantityChange,
   quantityError,
-  excessCents,
   customerWillGiveChange,
   onCustomerWillGiveChangeChange,
   disabled = false,
@@ -41,17 +49,57 @@ export function DeliveryCashBreakdown({
   const coins = indexed.filter(({ row }) => toCents(row.value) < 2000);
   const pieces = denominations.reduce((total, row) => total + quantityOf(row), 0);
   const totalCents = subtotalCents(indexed);
+  const excessCents = cash.excessCents;
   const excess = formatMoney(centsToAmount(excessCents));
+  const cashToDeliver = formatMoney(centsToAmount(cashToDeliverCents));
+  // Missing cash within the $1.00 tolerance: it can be saved, but the Editor should know.
+  const gapCents = cashToDeliverCents - totalCents;
 
   return (
     <section aria-labelledby="delivery-cash-heading" className={cardSurface}>
       <DeliverySectionHeader
         id="delivery-cash-heading"
-        subtitle="Efectivo bruto. Solo se guardan las denominaciones con cantidad mayor a cero."
+        subtitle="Efectivo bruto que se entrega. Solo se guardan las denominaciones con cantidad mayor a cero."
         title="Desglose de efectivo"
       />
 
+      {mode === "transfer" && (
+        <div className="p-4 md:px-6 md:pb-6">
+          <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-input bg-muted p-5 text-sm/5 text-muted-foreground">
+            <ArrowRightLeft aria-hidden="true" className="size-6" />
+            <span>
+              <strong className="font-semibold text-foreground">No hay entrega en efectivo.</strong>{" "}
+              Todo el retorno se entrega por transferencia. Si el cliente pide efectivo, indícalo en «Forma de retorno».
+            </span>
+          </div>
+        </div>
+      )}
+
+      {mode === "cash" && (
       <div className="space-y-5 p-4 md:px-6 md:pb-6">
+        <CashGuide cash={cash} cashToDeliver={cashToDeliver} gapCents={gapCents} totalCents={totalCents} />
+
+        {cash.shortCashCents > 0 && (
+          <InlineAlert code="CASH_MISMATCH" tone="error">
+            <strong className="block font-bold">Faltan {formatMoney(centsToAmount(cash.shortCashCents))} en efectivo.</strong>
+            Agrega billetes o monedas hasta cubrir {cashToDeliver}. Puedes quedar hasta $1.00 por debajo.
+          </InlineAlert>
+        )}
+        {cash.shortDocumentCents > 0 && (
+          <InlineAlert code="CASH_MISMATCH" tone="review">
+            <strong className="block font-bold">
+              Faltan {formatMoney(centsToAmount(cash.shortDocumentCents))} frente al monto del documento ({formatMoney(documentAmount)}).
+            </strong>
+            Puedes guardar, pero para el Word agrega efectivo o elige un monto del documento menor.
+          </InlineAlert>
+        )}
+        {cash.shortCashCents === 0 && gapCents > 0 && (
+          <InlineAlert tone="info">
+            <strong className="block font-bold">Faltan {formatMoney(centsToAmount(gapCents))}, dentro de la tolerancia de $1.00.</strong>
+            Se puede guardar la entrega con esta diferencia.
+          </InlineAlert>
+        )}
+
         <DenominationGroup
           disabled={disabled}
           icon="bill"
@@ -108,7 +156,73 @@ export function DeliveryCashBreakdown({
           </div>
         )}
       </div>
+      )}
     </section>
+  );
+}
+
+/** Sticky guide: what to deliver, what is counted and the difference. */
+function CashGuide({
+  cash,
+  cashToDeliver,
+  totalCents,
+  gapCents,
+}: {
+  cash: CashCheck;
+  cashToDeliver: string;
+  totalCents: number;
+  gapCents: number;
+}) {
+  const shortCents = cash.shortCashCents || cash.shortDocumentCents;
+  const [label, diffCents, diffClass] = shortCents > 0 ? ["Faltan", shortCents, "text-status-error"]
+    : gapCents > 0 ? ["Faltan", gapCents, "text-status-needs-review"]
+    : cash.excessCents > 0 ? ["Sobran", cash.excessCents, "text-status-needs-review"]
+    : ["Cuadra", 0, "text-status-confirmed"];
+
+  return (
+    <div
+      aria-live="polite"
+      className="sticky top-2 z-10 grid grid-cols-3 gap-2 rounded-md border bg-card px-3 py-2.5 shadow-card md:top-3 md:gap-3 md:px-4 md:py-3"
+      role="status"
+    >
+      <GuideFigure label="Debes entregar" value={cashToDeliver} />
+      <GuideFigure label="Llevas" value={formatMoney(centsToAmount(totalCents))} />
+      <GuideFigure label={label} value={formatMoney(centsToAmount(diffCents))} valueClass={diffClass} />
+    </div>
+  );
+}
+
+function GuideFigure({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
+  return (
+    <div className="min-w-0">
+      <span className="block text-[11px]/4 font-semibold tracking-[0.08em] text-muted-foreground uppercase">{label}</span>
+      <span className={cn("block text-[15px]/5 font-bold tabular-nums md:text-lg/6", valueClass)}>{value}</span>
+    </div>
+  );
+}
+
+const alertTone = {
+  error: { className: "bg-status-error-bg text-status-error", Icon: CircleX, role: "alert" },
+  review: { className: "bg-status-needs-review-bg text-status-needs-review", Icon: TriangleAlert, role: "alert" },
+  info: { className: "bg-accent text-accent-foreground", Icon: Info, role: undefined },
+} as const;
+
+function InlineAlert({ tone, code, children }: { tone: keyof typeof alertTone; code?: string; children: ReactNode }) {
+  const { className, Icon, role } = alertTone[tone];
+
+  return (
+    <div className={cn("flex items-start gap-3 rounded-md px-4 py-3.5 text-[13px]/5 font-medium", className)} role={role}>
+      <Icon aria-hidden="true" className="mt-px size-5 shrink-0" />
+      <div>
+        {children}
+        {code && (
+          <>
+            <br />
+            <code className="font-mono font-normal">{code}</code>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

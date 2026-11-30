@@ -13,12 +13,29 @@ type DocumentAmountGroupProps = {
   value: string;
   onChange: (amount: string) => void;
   disabled: boolean;
+  /** Without cash to deliver there is nothing to choose: the only document amount is 0.00. */
+  notApplicable?: boolean;
 };
 
 /** Radio group with roving focus: arrows move the selection, only the checked option is tabbable. */
-export function DocumentAmountGroup({ labelledBy, options, value, onChange, disabled }: DocumentAmountGroupProps) {
+export function DocumentAmountGroup({
+  labelledBy,
+  options,
+  value,
+  onChange,
+  disabled,
+  notApplicable = false,
+}: DocumentAmountGroupProps) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const selectedIndex = Math.max(options.indexOf(value), 0);
+
+  if (notApplicable) {
+    return (
+      <p className="text-xs/4 font-medium text-muted-foreground">
+        No aplica: todo el retorno se entrega por transferencia y no hay efectivo que imprimir.
+      </p>
+    );
+  }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const step = arrowStep[event.key];

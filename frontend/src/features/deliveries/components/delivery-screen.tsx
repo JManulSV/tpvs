@@ -14,7 +14,7 @@ import { getRecordPeriodLine } from "@/features/records/utils/detail";
 import type { RecordListItem } from "@/features/records/types";
 import { useDelivery } from "../hooks/use-deliveries";
 import type { Delivery } from "../types";
-import { getDeliveryHeading } from "../utils";
+import { centsToAmount, getDeliveryHeading, toCents } from "../utils";
 import { DeliveryForm } from "./delivery-form";
 import { DeliveryReadOnly } from "./delivery-read-only";
 
@@ -166,7 +166,11 @@ function StaleDeliveryBanner({ delivery }: { delivery: Delivery }) {
             <dd className="text-sm/5 font-bold tabular-nums">{formatMoney(delivery.prepared_return_amount)}</dd>
           </div>
         </dl>
-        <span>Ajusta el efectivo al retorno actual y guarda: se actualiza la misma entrega.</span>
+        <span>
+          El efectivo solicitado se mantiene en {formatMoney(delivery.requested_cash_amount)} y la transferencia pasa
+          a {formatMoney(centsToAmount(toCents(delivery.current_return_amount) - toCents(delivery.requested_cash_amount)))}.
+          Revisa el reparto y guarda: se actualiza la misma entrega.
+        </span>
       </div>
     </div>
   );

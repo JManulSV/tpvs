@@ -23,6 +23,7 @@ import {
   getDeliveryReadiness,
   isDeliveryClean,
   isDeliveryFormField,
+  toCents,
   toUpsertDeliveryInput,
   type SplitError,
 } from "../utils";
@@ -157,7 +158,7 @@ export function DeliveryForm({
     missingData: values.delivery_date.trim() === "" || values.delivered_by_name.trim() === "",
     generated: generatedKey === stateKey,
   });
-  const blocks = getDeliveryBlocks({ cash, hasImage, mismatch, errors: [saveError, generateError] });
+  const blocks = getDeliveryBlocks({ hasImage, mismatch, errors: [saveError, generateError] });
   const errors = form.formState.errors;
 
   function handleQuantityChange(index: number, quantity: string) {
@@ -354,28 +355,34 @@ export function DeliveryForm({
             <section aria-labelledby={DOCUMENT_AMOUNT_HEADING_ID} className={cardSurface}>
               <DeliverySectionHeader
                 id={DOCUMENT_AMOUNT_HEADING_ID}
-                subtitle="Es el monto que imprime el recibo de Word."
+                subtitle="Es el monto en efectivo que imprime el recibo de Word."
                 title="Monto del documento"
               />
               <div className="p-4 md:px-6 md:pb-6">
                 <DocumentAmountGroup
                   disabled={isSaving}
                   labelledBy={DOCUMENT_AMOUNT_HEADING_ID}
+                  notApplicable={split.valid && !split.hasCash}
                   onChange={handleDocumentAmountChange}
                   options={documentAmountOptions}
                   value={documentAmount}
                 />
-                <p className="mt-3 text-xs/4 font-medium text-muted-foreground">
-                  Es un valor de esta solicitud: no se guarda y el retorno oficial no cambia.
-                </p>
+                {split.hasCash && (
+                  <p className="mt-3 text-xs/4 font-medium text-muted-foreground">
+                    Es un valor de esta solicitud: no se guarda y el retorno oficial no cambia.
+                  </p>
+                )}
               </div>
             </section>
 
             <DeliveryCashBreakdown
+              cash={cash}
+              cashToDeliverCents={toCents(splitAmounts.cashAmount)}
               customerWillGiveChange={customerWillGiveChange}
               denominations={values.denominations}
               disabled={isSaving}
-              excessCents={cash.excessCents}
+              documentAmount={documentAmount}
+              mode={split.hasCash ? "cash" : split.valid ? "transfer" : "invalid"}
               onCustomerWillGiveChangeChange={onCustomerWillGiveChangeChange}
               onQuantityChange={handleQuantityChange}
               quantityError={(index) => errors.denominations?.[index]?.quantity?.message}

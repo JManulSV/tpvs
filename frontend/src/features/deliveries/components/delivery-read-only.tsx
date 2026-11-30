@@ -2,8 +2,10 @@ import type { RecordListItem } from "@/features/records/types";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cardSurface } from "@/lib/styles";
 import type { Delivery } from "../types";
+import { ArrowRightLeft } from "lucide-react";
 import { centsToAmount, denominationsTotalCents, toCents } from "../utils";
 import { DeliveryImageCard } from "./delivery-image-card";
+import { ReturnSplitSummary } from "./delivery-return-split";
 import { DeliverySectionHeader } from "./delivery-section-header";
 
 export function DeliveryReadOnly({
@@ -19,7 +21,8 @@ export function DeliveryReadOnly({
     .filter((denomination) => denomination.quantity > 0)
     .sort((a, b) => toCents(b.value) - toCents(a.value));
   const pieces = rows.reduce((total, row) => total + row.quantity, 0);
-  const cashAmount = centsToAmount(denominationsTotalCents(rows));
+  const grossCashAmount = centsToAmount(denominationsTotalCents(rows));
+  const hasCash = toCents(delivery.cash_amount) > 0;
 
   return (
     <div className="@container">
@@ -35,9 +38,9 @@ export function DeliveryReadOnly({
                 {formatMoney(currentReturnAmount)}
               </span>
             </div>
-            <dl>
-              <dt className="text-[11px]/4 font-semibold tracking-[0.08em] text-on-hero/70 uppercase">Efectivo</dt>
-              <dd className="mt-1 text-xl/7 font-bold tabular-nums">{formatMoney(cashAmount)}</dd>
+            <dl className="flex gap-6 md:gap-8">
+              <HeroFigure label="Transferencia" value={formatMoney(delivery.transfer_amount)} />
+              <HeroFigure label="Efectivo a entregar" value={formatMoney(delivery.cash_amount)} />
             </dl>
           </section>
 
@@ -50,12 +53,41 @@ export function DeliveryReadOnly({
             </dl>
           </section>
 
+          <section aria-labelledby="delivery-split-heading" className={cardSurface}>
+            <DeliverySectionHeader
+              id="delivery-split-heading"
+              subtitle="Cómo se repartió el retorno al preparar la entrega."
+              title="Forma de retorno"
+            />
+            <div className="p-4 md:px-6 md:pb-6">
+              <ReturnSplitSummary
+                cashAmount={delivery.cash_amount}
+                cashCommission={delivery.cash_commission}
+                percentage={delivery.cash_commission_percentage}
+                requestedCashAmount={delivery.requested_cash_amount}
+                returnAmount={delivery.prepared_return_amount}
+                transferAmount={delivery.transfer_amount}
+              />
+            </div>
+          </section>
+
           <section aria-labelledby="delivery-cash-heading" className={cardSurface}>
             <DeliverySectionHeader
               id="delivery-cash-heading"
-              subtitle="Efectivo bruto. Solo se guardan las denominaciones con cantidad mayor a cero."
+              subtitle="Efectivo bruto que se entrega. Solo se guardan las denominaciones con cantidad mayor a cero."
               title="Desglose de efectivo"
             />
+            {!hasCash ? (
+              <div className="p-4 md:px-6 md:pb-6">
+                <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-input bg-muted p-5 text-sm/5 text-muted-foreground">
+                  <ArrowRightLeft aria-hidden="true" className="size-6" />
+                  <span>
+                    <strong className="font-semibold text-foreground">No hay entrega en efectivo.</strong>{" "}
+                    Todo el retorno se entrega por transferencia.
+                  </span>
+                </div>
+              </div>
+            ) : (
             <div className="space-y-5 p-4 md:px-6 md:pb-6">
               {rows.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Sin efectivo desglosado.</p>
@@ -91,10 +123,11 @@ export function DeliveryReadOnly({
                   </span>
                 </div>
                 <span className="text-2xl/8 font-bold tracking-[-0.01em] tabular-nums md:text-[28px]/9">
-                  {formatMoney(cashAmount)}
+                  {formatMoney(grossCashAmount)}
                 </span>
               </div>
             </div>
+            )}
           </section>
         </div>
 
@@ -102,6 +135,15 @@ export function DeliveryReadOnly({
           <DeliveryImageCard canAttach={false} record={record} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function HeroFigure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[11px]/4 font-semibold tracking-[0.08em] text-on-hero/70 uppercase">{label}</dt>
+      <dd className="mt-1 text-xl/7 font-bold tabular-nums">{value}</dd>
     </div>
   );
 }

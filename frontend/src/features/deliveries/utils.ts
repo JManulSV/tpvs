@@ -423,30 +423,17 @@ export type DeliveryBlock = { text: string; code?: string };
 
 /** Messages that block saving or generating, in the order the banner shows them. */
 export function getDeliveryBlocks({
-  cash,
   hasImage,
   mismatch,
   errors,
 }: {
-  cash: CashCheck;
   hasImage: boolean;
   mismatch: DeliveryErrorDetails | null;
   errors: Array<string | null>;
 }): DeliveryBlock[] {
   const blocks: DeliveryBlock[] = [];
 
-  if (cash.shortCashCents > 0) {
-    blocks.push({
-      text: `Faltan ${formatCents(cash.shortCashCents)} en efectivo frente al efectivo a entregar. Ajusta las denominaciones.`,
-      code: "CASH_MISMATCH",
-    });
-  } else if (cash.shortDocumentCents > 0) {
-    blocks.push({
-      text: `Faltan ${formatCents(cash.shortDocumentCents)} en efectivo frente al monto del documento. Ajusta las denominaciones o elige otro monto del documento.`,
-      code: "CASH_MISMATCH",
-    });
-  }
-
+  // Cash shortfalls are shown inline in «Desglose de efectivo» (SPEC 28 template), not here.
   if (!hasImage) blocks.push({ text: "Adjunta la imagen del registro para generar el Word." });
 
   if (mismatch) {

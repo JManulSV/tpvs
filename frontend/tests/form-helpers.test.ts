@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Delivery } from "@/features/deliveries/types";
 import {
   buildDeliveryFormValues,
-  deliverySplitPreview,
-  getCashCheck,
   getDeliveryBlocks,
   isDeliveryFormField,
   toUpsertDeliveryInput,
@@ -72,25 +70,12 @@ describe("isDeliveryFormField", () => {
 });
 
 describe("getDeliveryBlocks", () => {
-  const split = (amount: string) =>
-    deliverySplitPreview({ returnAmount: amount, requestedCashAmount: amount, cashCommissionPercentage: "0" });
-  const cashOk = getCashCheck({ split: split("0.00"), documentAmount: "0.00", denominations: [] });
-
   it("is empty when nothing blocks", () => {
-    expect(getDeliveryBlocks({ cash: cashOk, hasImage: true, mismatch: null, errors: [null, null] })).toEqual([]);
-  });
-
-  it("reports cash short of the cash to deliver before the document amount", () => {
-    const cash = getCashCheck({ split: split("500.00"), documentAmount: "500.00", denominations: [] });
-    const [first] = getDeliveryBlocks({ cash, hasImage: true, mismatch: null, errors: [] });
-
-    expect(first.text).toContain("frente al efectivo a entregar");
-    expect(first.code).toBe("CASH_MISMATCH");
+    expect(getDeliveryBlocks({ hasImage: true, mismatch: null, errors: [null, null] })).toEqual([]);
   });
 
   it("lists missing image, server mismatch and request errors in order", () => {
     const blocks = getDeliveryBlocks({
-      cash: cashOk,
       hasImage: false,
       mismatch: { expected_amount: "10.00", cash_amount: "5.00", difference: "5.00" },
       errors: ["Error al guardar", null],
