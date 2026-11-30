@@ -1,28 +1,22 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useCancelRecord, useConfirmRecord, useRecord, useRetryAiProcessing } from "../../hooks/use-records";
-import { getAiReadingView } from "../../utils/capture";
-import { recordsService } from "../../services/records.service";
+import { useCancelRecord, useRecord, useRetryAiProcessing } from "../../hooks/use-records";
+import { getAiReadingView, getReadingRedirectHref } from "../../utils/capture";
 import { RecordsApiError } from "../../types";
-import { RecordActionDialog } from "../record-action-dialog";
 
-const zoomLevels = [0.75, 1, 1.5, 2, 3];
-
-export function ImageReadingStatus({ onStartNew, recordId }: { onStartNew: () => void; recordId: number }) {
+export function ImageReadingStatus({ recordId }: { recordId: number }) {
+  const router = useRouter();
   const recordQuery = useRecord(recordId);
-  const confirmRecord = useConfirmRecord();
   const cancelRecord = useCancelRecord();
   const retryAiProcessing = useRetryAiProcessing();
 
   // Client clock for the elapsed time only; nothing is stored in the browser.
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
-  const [zoomIndex, setZoomIndex] = useState(1);
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
@@ -33,38 +27,18 @@ export function ImageReadingStatus({ onStartNew, recordId }: { onStartNew: () =>
   }, []);
 
   const record = recordQuery.data;
+  const redirectHref = record ? getReadingRedirectHref(record.status, recordId) : null;
 
-  if (confirmed) {
-    return (
-      <section aria-labelledby="image-reading-heading" className="space-y-4 rounded-lg border bg-card p-5 shadow-card">
-        <h2 className="text-base/6 font-semibold" id="image-reading-heading">Registro confirmado</h2>
-        <p className="text-sm text-muted-foreground">El registro ya cuenta en los totales.</p>
-        <div className="flex flex-wrap gap-3">
-          <Link className={buttonVariants({ variant: "outline" })} href={`/records/${recordId}`}>Ver registro</Link>
-          <Button onClick={onStartNew} type="button">Subir otra imagen</Button>
-        </div>
-      </section>
-    );
-  }
+  // replace (not push) so «Atrás» from the record does not return to this stale screen.
+  useEffect(() => {
+    if (redirectHref !== null) router.replace(redirectHref);
+  }, [redirectHref, router]);
 
   if (!record) {
     return <p className="text-sm text-muted-foreground" role="status">Cargando el estado de la lectura…</p>;
   }
 
   const view = getAiReadingView(record.status, now - startedAt);
-
-  async function handleConfirm() {
-    setActionError(null);
-    confirmRecord.reset();
-    try {
-      await confirmRecord.mutateAsync(recordId);
-      setIsConfirmOpen(false);
-      setConfirmed(true);
-    } catch (error) {
-      setActionError(error instanceof RecordsApiError ? error.message : "No se pudo confirmar el registro.");
-      if (error instanceof RecordsApiError && error.status === 409) await recordQuery.refetch();
-    }
-  }
 
   async function handleRetry() {
     setActionError(null);
@@ -125,42 +99,9 @@ export function ImageReadingStatus({ onStartNew, recordId }: { onStartNew: () =>
       )}
 
       {view.step === "ready" && (
-        <>
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              aria-label="Alejar"
-              disabled={zoomIndex === 0}
-              onClick={() => setZoomIndex((index) => Math.max(0, index - 1))}
-              type="button"
-              variant="outline"
-            >
-              −
-            </Button>
-            <span className="min-w-12 text-center text-sm tabular-nums">{Math.round(zoomLevels[zoomIndex] * 100)}%</span>
-            <Button
-              aria-label="Acercar"
-              disabled={zoomIndex === zoomLevels.length - 1}
-              onClick={() => setZoomIndex((index) => Math.min(zoomLevels.length - 1, index + 1))}
-              type="button"
-              variant="outline"
-            >
-              +
-            </Button>
-          </div>
-          <div className="max-h-[70vh] overflow-auto rounded-md border">
-            {/* eslint-disable-next-line @next/next/no-img-element -- imagen del registro con zoom */}
-            <img
-              alt={`Imagen del registro ${recordId}`}
-              className="block h-auto max-w-none"
-              src={recordsService.imageUrl(recordId)}
-              style={{ width: `${zoomLevels[zoomIndex] * 100}%` }}
-            />
-          </div>
-          <div className="flex flex-wrap justify-end gap-3">
-            <Link className={buttonVariants({ variant: "outline" })} href={`/records/${recordId}`}>Editar registro</Link>
-            <Button onClick={() => setIsConfirmOpen(true)} type="button">Confirmar registro</Button>
-          </div>
-        </>
+        <p aria-live="polite" className="text-sm text-muted-foreground" role="status">
+          Lectura terminada. Abriendo el registro para revisarlo…
+        </p>
       )}
 
       {view.step === "error" && (
@@ -210,18 +151,6 @@ export function ImageReadingStatus({ onStartNew, recordId }: { onStartNew: () =>
       )}
 
       {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
-
-      {isConfirmOpen && (
-        <RecordActionDialog
-          confirmLabel="Confirmar registro"
-          description="¿Confirmas que revisaste este registro y que los datos son correctos? La confirmación no modifica empresa, periodo ni movimientos."
-          error={actionError}
-          isPending={confirmRecord.isPending}
-          onClose={() => setIsConfirmOpen(false)}
-          onConfirm={() => void handleConfirm()}
-          title="Confirmar registro"
-        />
-      )}
     </section>
   );
 }

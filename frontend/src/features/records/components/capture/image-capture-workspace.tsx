@@ -9,12 +9,6 @@ import { RecordEditor } from "../record-editor";
 /** Image capture: upload on the left; after the 202, reading and review side by side. */
 export function ImageCaptureWorkspace({ onUploaded }: { onUploaded?: () => void }) {
   const [recordId, setRecordId] = useState<number | null>(null);
-  const [panelKey, setPanelKey] = useState(0);
-
-  function startNew() {
-    setRecordId(null);
-    setPanelKey((key) => key + 1);
-  }
 
   return (
     <div className="@container">
@@ -22,14 +16,13 @@ export function ImageCaptureWorkspace({ onUploaded }: { onUploaded?: () => void 
         <div>
           {recordId === null ? (
             <ImageCapturePanel
-              key={panelKey}
               onUploaded={(id) => {
                 setRecordId(id);
                 onUploaded?.();
               }}
             />
           ) : (
-            <ImageReadingStatus onStartNew={startNew} recordId={recordId} />
+            <ImageReadingStatus recordId={recordId} />
           )}
         </div>
         <div>
