@@ -30,7 +30,7 @@ The interface includes:
 - a stale-preparation warning when the prepared amount differs from the current return;
 - associated image availability, without requiring it for preparation;
 - save action for `EDITOR`;
-- read-only view for `VIEWER`.
+- read-only view for `VIEWER`, and for `EDITOR` when opened with `?mode=view` from the record's «Visualizar» link (SPEC 30). Any other `mode` value is ignored.
 
 - a `Generar documento Word` action for `EDITOR` (SPEC 12). Since SPEC 22 it lives in the action bar as `Generar recibo (Word)`, next to `Guardar entrega` / `Actualizar entrega`.
 
@@ -145,7 +145,8 @@ For `CASH_MISMATCH` and `CHANGE_REQUIRED`, the backend includes `expected_amount
 ## UI Behavior
 
 - The record detail shows `Preparación de entrega` for `CONFIRMED` records.
-- `EDITOR` sees `Preparar entrega` or `Actualizar entrega`; `VIEWER` sees `Ver entrega`.
+- A read-only screen (`VIEWER`, or `?mode=view`) with an existing delivery is titled `Ver entrega`; an `EDITOR` in `?mode=view` gets an `Editar entrega` link (or `Preparar nueva entrega` when stale) to the editable screen, shown beside the title only when the record is `CONFIRMED` (SPEC 30).
+- `EDITOR` sees `Preparar entrega` or `Actualizar entrega`; `VIEWER` sees `Ver entrega`. With `?mode=view` an `EDITOR` gets the same read-only screen as `VIEWER` (SPEC 30).
 - The delivery screen loads the Record and Delivery queries.
 - The gross cash total and three document amount options are calculated for immediate feedback; Laravel remains authoritative.
 - The change declaration is shown only when gross cash exceeds the selected document amount by more than `$1.00`; the amount of change is calculated and not editable.

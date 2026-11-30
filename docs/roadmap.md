@@ -21,7 +21,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | 8.12 | Delivery preparation, cash adjustment, and transfer/cash split | 11, 14, 22, 28, 29 | Complete |
 | 8.13 | Word delivery document | 12, 14, 28, 29 | Complete |
 | 8.14 | Reports and Excel | 13, 24 | Complete |
-| 8.15 | Frontend design system and screens | 15, 16, 18–24 | Complete |
+| 8.15 | Frontend design system and screens | 15, 16, 18–24, 30 | Complete |
 | — | Backend refactor (actions, `Money`, domain errors; no behavior change) | 25 | Complete |
 | — | New image format: global commission percentage per record, bank per movement, prompt v6 | 27 | Complete |
 | 8.16 | End-to-end integration | — | Pending |

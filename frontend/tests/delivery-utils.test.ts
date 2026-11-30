@@ -486,6 +486,15 @@ describe("getDeliveryHeading", () => {
   it("updates a current delivery", () => {
     expect(getDeliveryHeading(delivery)).toEqual({ title: "Preparar entrega", saveLabel: "Actualizar entrega" });
   });
+
+  it("titles a read-only view of an existing delivery «Ver entrega»", () => {
+    expect(getDeliveryHeading(delivery, true).title).toBe("Ver entrega");
+    expect(getDeliveryHeading({ ...delivery, is_stale: true }, true).title).toBe("Ver entrega");
+  });
+
+  it("keeps the new-delivery title when there is nothing to view", () => {
+    expect(getDeliveryHeading(null, true).title).toBe("Preparar entrega");
+  });
 });
 
 describe("buildDeliveryFormValues", () => {

@@ -131,7 +131,9 @@ describe("getDeliveryCardState", () => {
       chip: "Bloqueada",
       tone: "none",
       actionLabel: null,
+      canView: false,
     });
+    expect(getDeliveryCardState("NEEDS_REVIEW", delivery(), true).canView).toBe(false);
   });
 
   it("handles a confirmed record without delivery", () => {
@@ -139,8 +141,14 @@ describe("getDeliveryCardState", () => {
       chip: "Sin entrega",
       tone: "none",
       actionLabel: "Preparar entrega",
+      canView: false,
     });
-    expect(getDeliveryCardState("CONFIRMED", null, false).actionLabel).toBeNull();
+    expect(getDeliveryCardState("CONFIRMED", null, false)).toEqual({
+      chip: "Sin entrega",
+      tone: "none",
+      actionLabel: null,
+      canView: false,
+    });
   });
 
   it("handles a stale delivery", () => {
@@ -150,8 +158,14 @@ describe("getDeliveryCardState", () => {
       chip: "Desactualizada",
       tone: "stale",
       actionLabel: "Preparar nueva entrega",
+      canView: true,
     });
-    expect(getDeliveryCardState("CONFIRMED", stale, false).actionLabel).toBe("Ver entrega");
+    expect(getDeliveryCardState("CONFIRMED", stale, false)).toEqual({
+      chip: "Desactualizada",
+      tone: "stale",
+      actionLabel: "Ver entrega",
+      canView: true,
+    });
   });
 
   it("handles a current delivery", () => {
@@ -159,8 +173,14 @@ describe("getDeliveryCardState", () => {
       chip: "Preparada",
       tone: "ready",
       actionLabel: "Editar entrega",
+      canView: true,
     });
-    expect(getDeliveryCardState("CONFIRMED", delivery(), false).actionLabel).toBe("Ver entrega");
+    expect(getDeliveryCardState("CONFIRMED", delivery(), false)).toEqual({
+      chip: "Preparada",
+      tone: "ready",
+      actionLabel: "Ver entrega",
+      canView: true,
+    });
   });
 });
 

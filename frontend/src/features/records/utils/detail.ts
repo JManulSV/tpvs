@@ -14,6 +14,8 @@ export type DeliveryCardState = {
   chip: string;
   tone: "ready" | "stale" | "none";
   actionLabel: string | null;
+  /** True when a delivery exists, so the read-only «Visualizar» link can open it. */
+  canView: boolean;
 };
 
 const heroNotes: Record<RecordStatus, string> = {
@@ -100,7 +102,7 @@ export function getDeliveryCardState(
   canEdit: boolean,
 ): DeliveryCardState {
   if (status !== "CONFIRMED") {
-    return { chip: "Bloqueada", tone: "none", actionLabel: null };
+    return { chip: "Bloqueada", tone: "none", actionLabel: null, canView: false };
   }
 
   if (!delivery) {
@@ -108,6 +110,7 @@ export function getDeliveryCardState(
       chip: "Sin entrega",
       tone: "none",
       actionLabel: canEdit ? "Preparar entrega" : null,
+      canView: false,
     };
   }
 
@@ -116,6 +119,7 @@ export function getDeliveryCardState(
       chip: "Desactualizada",
       tone: "stale",
       actionLabel: canEdit ? "Preparar nueva entrega" : "Ver entrega",
+      canView: true,
     };
   }
 
@@ -123,6 +127,7 @@ export function getDeliveryCardState(
     chip: "Preparada",
     tone: "ready",
     actionLabel: canEdit ? "Editar entrega" : "Ver entrega",
+    canView: true,
   };
 }
 

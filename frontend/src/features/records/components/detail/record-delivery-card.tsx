@@ -33,16 +33,29 @@ function CardShell({ children, state }: { children: ReactNode; state: DeliveryCa
   );
 }
 
-function DeliveryAction({ label, recordId }: { label: string | null; recordId: number }) {
-  if (label === null) return null;
+function DeliveryAction({ state, recordId }: { state: DeliveryCardState; recordId: number }) {
+  const { actionLabel, canView } = state;
+  if (actionLabel === null) return null;
+  // VIEWER already gets «Ver entrega» as the main action, so «Visualizar» would duplicate it.
+  const showView = canView && actionLabel !== "Ver entrega";
 
   return (
-    <Link
-      className={buttonVariants({ className: "h-10 w-full" })}
-      href={`/records/${recordId}/delivery`}
-    >
-      {label}
-    </Link>
+    <div className="flex flex-col gap-2">
+      {showView && (
+        <Link
+          className={buttonVariants({ className: "h-10 w-full", variant: "outline" })}
+          href={`/records/${recordId}/delivery?mode=view`}
+        >
+          Visualizar
+        </Link>
+      )}
+      <Link
+        className={buttonVariants({ className: "h-10 w-full" })}
+        href={`/records/${recordId}/delivery`}
+      >
+        {actionLabel}
+      </Link>
+    </div>
   );
 }
 
@@ -127,7 +140,7 @@ function ConfirmedDeliveryCard({ canEdit, record }: { canEdit: boolean; record: 
 
   if (deliveryQuery.isPending) {
     return (
-      <CardShell state={{ chip: "Cargando…", tone: "none", actionLabel: null }}>
+      <CardShell state={{ chip: "Cargando…", tone: "none", actionLabel: null, canView: false }}>
         <div aria-hidden="true" className="space-y-2">
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-3/4" />
@@ -140,7 +153,7 @@ function ConfirmedDeliveryCard({ canEdit, record }: { canEdit: boolean; record: 
 
   if (deliveryQuery.isError && deliveryQuery.data === undefined) {
     return (
-      <CardShell state={{ chip: "Sin datos", tone: "none", actionLabel: null }}>
+      <CardShell state={{ chip: "Sin datos", tone: "none", actionLabel: null, canView: false }}>
         <div className="space-y-3" role="alert">
           <p className="text-sm">{deliveryQuery.error.message}</p>
           <Button onClick={() => void deliveryQuery.refetch()} type="button" variant="outline">Reintentar</Button>
@@ -156,7 +169,7 @@ function ConfirmedDeliveryCard({ canEdit, record }: { canEdit: boolean; record: 
       ) : (
         <DeliveryDetails delivery={delivery} hasImage={record.image !== null} />
       )}
-      <DeliveryAction label={state.actionLabel} recordId={record.id} />
+      <DeliveryAction recordId={record.id} state={state} />
     </CardShell>
   );
 }

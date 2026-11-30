@@ -2,9 +2,10 @@
 
 import { ChevronLeft, Image as ImageIcon, Pencil, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { LoadError } from "@/components/load-error";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoney } from "@/lib/format";
 import { cardSurface } from "@/lib/styles";
@@ -20,10 +21,16 @@ import { DeliveryReadOnly } from "./delivery-read-only";
 
 export function DeliveryScreen({
   canEdit,
+  isEditor,
+  isViewMode,
   recordId,
   userName,
 }: {
   canEdit: boolean;
+  /** True for the EDITOR role; used only to explain a read-only screen. */
+  isEditor: boolean;
+  /** True when opened with `?mode=view` (SPEC 30). */
+  isViewMode: boolean;
   recordId: number;
   /** Prefills «Entrega» when the record has no delivery yet. */
   userName: string;
@@ -70,6 +77,7 @@ export function DeliveryScreen({
   }
 
   const canPrepare = canEdit && record.status === "CONFIRMED";
+  const isEditorViewing = isEditor && isViewMode;
 
   function handleInvalidRecordState() {
     void recordQuery.refetch();
@@ -78,11 +86,24 @@ export function DeliveryScreen({
 
   return (
     <section aria-labelledby="delivery-heading" className="space-y-6">
-      <DeliveryHeader delivery={delivery} record={record} />
+      <DeliveryHeader
+        delivery={delivery}
+        // An EDITOR who opened the read-only view can go back to editing from the header (SPEC 30).
+        editAction={isEditorViewing && record.status === "CONFIRMED" ? (
+          <Link
+            className={buttonVariants({ className: "h-10 shrink-0" })}
+            href={`/records/${record.id}/delivery`}
+          >
+            {delivery?.is_stale ? "Preparar nueva entrega" : "Editar entrega"}
+          </Link>
+        ) : null}
+        readOnly={!canPrepare}
+        record={record}
+      />
 
-      {!canPrepare && (
+      {!canPrepare && !(isEditorViewing && record.status === "CONFIRMED") && (
         <p className="rounded-md bg-accent px-4 py-3 text-sm font-medium text-accent-foreground" role="note">
-          {canEdit
+          {canEdit || isEditorViewing
             ? "El registro no está confirmado. La entrega podrá actualizarse cuando vuelva a estar confirmado."
             : "Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega."}
         </p>
@@ -120,7 +141,18 @@ export function DeliveryScreen({
   );
 }
 
-function DeliveryHeader({ delivery, record }: { delivery: Delivery | null; record: RecordListItem }) {
+function DeliveryHeader({
+  delivery,
+  editAction,
+  readOnly,
+  record,
+}: {
+  delivery: Delivery | null;
+  /** Optional action shown beside the title. */
+  editAction: ReactNode;
+  readOnly: boolean;
+  record: RecordListItem;
+}) {
   const SourceIcon = record.source === "IMAGE" ? ImageIcon : Pencil;
 
   return (
@@ -132,9 +164,12 @@ function DeliveryHeader({ delivery, record }: { delivery: Delivery | null; recor
         <ChevronLeft aria-hidden="true" className="size-4" />
         Registro
       </Link>
-      <h1 className="text-2xl/8 font-bold tracking-[-0.01em] md:text-[28px]/9" id="delivery-heading">
-        {getDeliveryHeading(delivery).title}
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl/8 font-bold tracking-[-0.01em] md:text-[28px]/9" id="delivery-heading">
+          {getDeliveryHeading(delivery, readOnly).title}
+        </h1>
+        {editAction}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge status={record.status} />
         <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground">

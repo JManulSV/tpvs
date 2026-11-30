@@ -126,3 +126,8 @@ export function getSaveBarState(input: { dirtyCount: number; reason: string; can
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/** Where the image flow goes once reading finishes: straight to editing the record. */
+export function getReadingRedirectHref(status: RecordStatus, recordId: number): string | null {
+  return status === "NEEDS_REVIEW" ? `/records/${recordId}` : null;
+}

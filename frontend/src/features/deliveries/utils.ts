@@ -1,3 +1,4 @@
+import type { AuthUser } from "@/features/auth/types";
 import { formatMoney } from "@/lib/format";
 import type { DeliveryFormValues } from "./schemas/delivery.schema";
 import {
@@ -356,11 +357,16 @@ export function getDeliveryReadiness({
   return { checks, hint, hintTone, canSave, canGenerate };
 }
 
-export function getDeliveryHeading(delivery: Delivery | null): {
-  title: "Preparar entrega" | "Preparar nueva entrega";
+/**
+ * Heading of the delivery screen. A read-only screen for an existing delivery is titled «Ver entrega»
+ * (SPEC 30), so it does not invite preparing the delivery.
+ */
+export function getDeliveryHeading(delivery: Delivery | null, readOnly = false): {
+  title: "Preparar entrega" | "Preparar nueva entrega" | "Ver entrega";
   saveLabel: "Guardar entrega" | "Actualizar entrega";
 } {
   if (delivery === null) return { title: "Preparar entrega", saveLabel: "Guardar entrega" };
+  if (readOnly) return { title: "Ver entrega", saveLabel: "Actualizar entrega" };
   if (delivery.is_stale) return { title: "Preparar nueva entrega", saveLabel: "Actualizar entrega" };
 
   return { title: "Preparar entrega", saveLabel: "Actualizar entrega" };
@@ -459,4 +465,12 @@ export function getDeliveryBlocks({
   }
 
   return blocks;
+}
+
+/**
+ * Whether the delivery screen allows editing. `?mode=view` opens the read-only view for any role;
+ * any other `mode` value is ignored.
+ */
+export function canEditDeliveryScreen(role: AuthUser["role"], mode: string | string[] | undefined): boolean {
+  return role === "EDITOR" && mode !== "view";
 }

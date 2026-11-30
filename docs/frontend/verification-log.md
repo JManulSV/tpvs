@@ -103,3 +103,32 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 **Not verified here:** that each `.docx` fits on one Letter page with the signatures at the same position. The environment has no LibreOffice or Word to render the documents, so this needs a visual check in Word. The author reviewed a generated document and reported that it looks correct; the page count was not measured.
 
 **Not exercised in the browser:** the `92.20` case from the spec. Official denominations start at `0.50`, so `92.20` cannot be counted with the real controls; it is covered by `delivery-utils.test.ts`. Playwright's pointer clicks on the document-amount radios and the save button did not register; the same React handlers were triggered with DOM clicks, and the resulting `PUT` and `POST` requests were confirmed in the network log. Console errors: none.
+
+## Record detail and image redirect (SPEC 30)
+
+**Date:** 2026-11-30. Playwright MCP drove the local stack (Next.js dev server in Compose, real BFF and Laravel) at 1280 px, plus a 390 px pass. Accounts: `editor@test.com` and `viewer@test.com`.
+
+- **Record `#8` (IMAGE, CONFIRMED, delivery prepared), `EDITOR`:** side column order was Entrega, Imagen recibida, Procesamiento automático. «Procesamiento automático» was collapsed on load (`aria-expanded="false"`, no content in the DOM); the header showed «Completada». Clicking it set `aria-expanded="true"`, and the region named by `aria-controls` showed provider, model, start, end, and the issues. «Visualizar» (`/records/8/delivery?mode=view`) and «Editar entrega» were both present.
+- **`/records/8/delivery?mode=view`, `EDITOR`:** no `<form>`, no save, Word-generation, or «Preparar entrega» button, and only the disabled sidebar search input. The read-only note still read «Tienes acceso de solo lectura…» at this point; it was changed afterwards (see the follow-up below).
+- **`/records/8/delivery?mode=otro`:** same editable screen as without `mode`; the read-only note did not appear, and «Generar recibo (Word)» was in the action bar.
+- **Record `#8`, `VIEWER`:** only «Ver entrega»; no «Visualizar»; the processing card collapsed; no «Confirmar registro».
+- **Record `#7` (MANUAL, CONFIRMED), `EDITOR`:** no «Procesamiento automático» card.
+- **Record `#10` (IMAGE, NEEDS_REVIEW), `EDITOR`:** «Confirmar registro» in the header (not clicked; the record was left unchanged).
+- **Image flow, `EDITOR`:** `prueba1.jpeg` uploaded from `/records/new` (`Subir y procesar`). The status panel showed queued, then reading with elapsed time, for about 70 s. When the record reached `NEEDS_REVIEW` (`/records/11`), the page redirected with no click. «Atrás» from `/records/11` went to `/records/10`, not `/records/new`, which confirms `replace`. `/records/11` showed «Confirmar registro» in the header. **Record `#11` was created by this checkpoint and remains in `tpvs` with its stored image.**
+- **390 px, `/records/8`:** «Visualizar» and «Editar entrega» stacked at full card width (316 px, 40 px high each), no horizontal overflow.
+- **Build and checks:** `npm test` (20 files, 325 tests), `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed.
+
+**Remaining criteria, checked in a second pass (same day):**
+
+- **`VIEWER` on `NEEDS_REVIEW` (record `#10`):** no «Confirmar registro», «Editar» or «Cancelar» buttons, and no delivery action or «Visualizar» link.
+- **Stale delivery, `EDITOR`:** the dev data has no stale delivery, so the BFF response of `GET /api/records/8/delivery` was intercepted and returned with `is_stale: true` (real response otherwise). The record card showed the chip «Desactualizada», «Visualizar» (`?mode=view`) and «Preparar nueva entrega». In `?mode=view` the screen showed «Ver entrega», the stale banner, and «Preparar nueva entrega» as the edit action. The route was removed afterwards; the database was not changed.
+- **`error` and `canceled` on `/records/new`:** the upload response and `GET /api/records/10` were intercepted, with the real record and only its status changed. `ERROR`: the page stayed on `/records/new`, showed «No se pudo leer la imagen.» with «Reintentar lectura» and «Cancelar registro», and no confirmation dialog. `CANCELED`: the page stayed on `/records/new` and showed «El registro fue cancelado.» The routes were removed afterwards.
+- **Not verified:** a click-through from «Visualizar» to the delivery screen (only the link `href` was checked); the page with mocked data is not a real backend state.
+
+**Follow-up after the checkpoint (user decisions):**
+
+- **Side column order:** the user kept Imagen → Entrega → Procesamiento. The spec and the records doc now say so; the order verified above (Entrega first) is superseded.
+- **Heading in read-only mode:** `/records/[id]/delivery` is titled «Ver entrega» whenever an existing delivery is shown read-only (`VIEWER`, or `?mode=view`). It was «Preparar entrega» before, for every delivery.
+- **Action for `EDITOR` in `?mode=view`:** the text note was replaced by an «Editar entrega» link to `/records/[id]/delivery` (or «Preparar nueva entrega» when stale), shown only when the record is `CONFIRMED`. `VIEWER` keeps «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.»
+- **Not re-verified in the browser after the change:** these three items are covered by `delivery-utils.test.ts` only.
+- **Click dispatch in the test browser:** Playwright pointer clicks on «Cerrar sesión» and on «Iniciar sesión» did not produce network requests in this session. `form.requestSubmit()` and DOM `click()` did trigger the same handlers. The frontend dev container also logged an `AssertionError` from undici's parser before it was restarted. The restart did not change the app code, but it is not explained.
