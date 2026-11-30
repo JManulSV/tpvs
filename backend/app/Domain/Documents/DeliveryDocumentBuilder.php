@@ -157,7 +157,7 @@ class DeliveryDocumentBuilder
             $this->addCashTable($section, $denominations->all());
 
             $section->addText(
-                'Efectivo bruto: '.$this->money($cashTotal),
+                'Total: '.$this->money($cashTotal),
                 ['bold' => true],
                 ['alignment' => Jc::END, 'spaceBefore' => 60],
             );

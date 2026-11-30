@@ -41,7 +41,8 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString('uso de la terminal bancaria', $text);
         $this->assertStringContainsString('07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026', $text);
         $this->assertStringContainsString('Mismos que se entregan de la siguiente manera:', $text);
-        $this->assertStringContainsString('Efectivo bruto: $920.00', $text);
+        $this->assertStringContainsString('Total: $920.00', $text);
+        $this->assertStringNotContainsString('Efectivo bruto', $text);
         $this->assertStringContainsString('Importe de entrega: $920.00', $text);
         $this->assertStringNotContainsString('ENTREGA', $text);
         $this->assertStringNotContainsString('RECIBE', $text);
@@ -95,7 +96,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         $text = $this->documentText($path);
 
         $belowTable = substr($text, strpos($text, 'DENOMINACION'));
-        $this->assertStringContainsString('Efectivo bruto: $920.00', $belowTable);
+        $this->assertStringContainsString('Total: $920.00', $belowTable);
         $this->assertStringContainsString('Importe de entrega: $920.00', $belowTable);
 
         $signatures = $this->tableRows($path, 0, true);
@@ -117,7 +118,7 @@ class DeliveryDocumentBuilderTest extends TestCase
             'la cantidad de $900.50 (NOVECIENTOS PESOS 50/100 M.N.)',
             $text,
         );
-        $this->assertStringContainsString('Efectivo bruto: $920.00', $text);
+        $this->assertStringContainsString('Total: $920.00', $text);
         $this->assertStringContainsString('Importe de entrega: $900.50', $text);
         $this->assertStringContainsString('Cambio que dará el cliente: $19.50', $text);
     }
@@ -249,7 +250,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         ], $this->tableRows($path, 0));
         $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 1)[0]);
         $this->assertLessThan(strpos($text, 'DENOMINACION'), strpos($text, 'TIPO'));
-        $this->assertStringContainsString('Efectivo bruto: $90.00', $text);
+        $this->assertStringContainsString('Total: $90.00', $text);
         $this->assertStringContainsString('Importe de entrega: $90.00', $text);
     }
 
@@ -271,6 +272,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         ], $this->tableRows($path, 0));
         $this->assertStringNotContainsString('DENOMINACION', $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
+        $this->assertStringNotContainsString('Total:', $text);
         $this->assertStringNotContainsString('Importe de entrega', $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
         $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 0, true)[0]);
