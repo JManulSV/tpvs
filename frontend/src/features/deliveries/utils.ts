@@ -327,7 +327,7 @@ export function getDeliveryReadiness({
     { id: "split", label: "Reparto válido: transferencia + efectivo", ok: split.valid },
     ...(split.hasCash
       ? [
-        { id: "cash" as const, label: "Efectivo conciliado con lo que se entrega", ok: cash.shortCashCents === 0 },
+        { id: "cash" as const, label: "Efectivo conciliado con el efectivo a entregar", ok: cash.shortCashCents === 0 },
         {
           id: "document" as const,
           label: "Efectivo conciliado con el monto del documento",

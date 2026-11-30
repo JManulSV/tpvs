@@ -23,7 +23,6 @@ import {
   getDeliveryReadiness,
   isDeliveryClean,
   isDeliveryFormField,
-  toCents,
   toUpsertDeliveryInput,
   type SplitError,
 } from "../utils";
@@ -377,7 +376,6 @@ export function DeliveryForm({
 
             <DeliveryCashBreakdown
               cash={cash}
-              cashToDeliverCents={toCents(splitAmounts.cashAmount)}
               customerWillGiveChange={customerWillGiveChange}
               denominations={values.denominations}
               disabled={isSaving}

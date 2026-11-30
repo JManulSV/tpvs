@@ -427,7 +427,7 @@ describe("getDeliveryReadiness", () => {
     expect(getDeliveryReadiness(ready).checks).toEqual([
       { id: "image", label: "Imagen asociada", ok: true },
       { id: "split", label: "Reparto válido: transferencia + efectivo", ok: true },
-      { id: "cash", label: "Efectivo conciliado con lo que se entrega", ok: true },
+      { id: "cash", label: "Efectivo conciliado con el efectivo a entregar", ok: true },
       { id: "document", label: "Efectivo conciliado con el monto del documento", ok: true },
       { id: "saved", label: "Entrega guardada", ok: true },
     ]);

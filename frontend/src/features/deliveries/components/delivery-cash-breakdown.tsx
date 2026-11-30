@@ -13,7 +13,7 @@ export type CashBreakdownRow = { value: string; quantity: string };
 type DeliveryCashBreakdownProps = {
   /** "cash": reconcile against the cash to deliver; "transfer": no cash; "invalid": fix the split first. */
   mode: "cash" | "transfer" | "invalid";
-  cashToDeliverCents: number;
+  /** The document amount chosen for the Word: what the Editor hands over. */
   documentAmount: string;
   cash: CashCheck;
   denominations: CashBreakdownRow[];
@@ -34,7 +34,6 @@ function subtotalCents(rows: Array<{ row: CashBreakdownRow }>): number {
 
 export function DeliveryCashBreakdown({
   mode,
-  cashToDeliverCents,
   documentAmount,
   cash,
   denominations,
@@ -51,9 +50,10 @@ export function DeliveryCashBreakdown({
   const totalCents = subtotalCents(indexed);
   const excessCents = cash.excessCents;
   const excess = formatMoney(centsToAmount(excessCents));
-  const cashToDeliver = formatMoney(centsToAmount(cashToDeliverCents));
-  // Missing cash within the $1.00 tolerance: it can be saved, but the Editor should know.
-  const gapCents = cashToDeliverCents - totalCents;
+  const documentCents = toCents(documentAmount);
+  const documentLabel = formatMoney(documentAmount);
+  // Difference against the document amount, the amount the Editor hands over.
+  const gapCents = documentCents - totalCents;
 
   return (
     <section aria-labelledby="delivery-cash-heading" className={cardSurface}>
@@ -77,23 +77,23 @@ export function DeliveryCashBreakdown({
 
       {mode === "cash" && (
       <div className="space-y-5 p-4 md:px-6 md:pb-6">
-        <CashGuide cash={cash} cashToDeliver={cashToDeliver} gapCents={gapCents} totalCents={totalCents} />
+        <CashGuide cash={cash} documentLabel={documentLabel} gapCents={gapCents} totalCents={totalCents} />
 
-        {cash.shortCashCents > 0 && (
-          <InlineAlert code="CASH_MISMATCH" tone="error">
-            <strong className="block font-bold">Faltan {formatMoney(centsToAmount(cash.shortCashCents))} en efectivo.</strong>
-            Agrega billetes o monedas hasta cubrir {cashToDeliver}. Puedes quedar hasta $1.00 por debajo.
-          </InlineAlert>
-        )}
-        {cash.shortDocumentCents > 0 && (
-          <InlineAlert code="CASH_MISMATCH" tone="review">
+        {cash.shortCents > 0 && (
+          // Blocks saving when cash_amount fails; otherwise only the Word waits for the document amount.
+          <InlineAlert
+            code={cash.shortCashCents > 0 ? "CASH_MISMATCH" : undefined}
+            tone={cash.shortCashCents > 0 ? "error" : "review"}
+          >
             <strong className="block font-bold">
-              Faltan {formatMoney(centsToAmount(cash.shortDocumentCents))} frente al monto del documento ({formatMoney(documentAmount)}).
+              Faltan {formatMoney(centsToAmount(cash.shortCents))} en efectivo para cubrir {formatMoney(centsToAmount(cash.targetCents))}.
             </strong>
-            Puedes guardar, pero para el Word agrega efectivo o elige un monto del documento menor.
+            {cash.shortCashCents > 0
+              ? `Agrega billetes o monedas hasta cubrir ${formatMoney(centsToAmount(cash.targetCents))}. Puedes quedar hasta $1.00 por debajo.`
+              : "Puedes guardar, pero para el Word agrega efectivo o elige un monto del documento menor."}
           </InlineAlert>
         )}
-        {cash.shortCashCents === 0 && gapCents > 0 && (
+        {cash.shortCents === 0 && gapCents > 0 && (
           <InlineAlert tone="info">
             <strong className="block font-bold">Faltan {formatMoney(centsToAmount(gapCents))}, dentro de la tolerancia de $1.00.</strong>
             Se puede guardar la entrega con esta diferencia.
@@ -164,18 +164,17 @@ export function DeliveryCashBreakdown({
 /** Sticky guide: what to deliver, what is counted and the difference. */
 function CashGuide({
   cash,
-  cashToDeliver,
+  documentLabel,
   totalCents,
   gapCents,
 }: {
   cash: CashCheck;
-  cashToDeliver: string;
+  documentLabel: string;
   totalCents: number;
   gapCents: number;
 }) {
-  const shortCents = cash.shortCashCents || cash.shortDocumentCents;
-  const [label, diffCents, diffClass] = shortCents > 0 ? ["Faltan", shortCents, "text-status-error"]
-    : gapCents > 0 ? ["Faltan", gapCents, "text-status-needs-review"]
+  const [label, diffCents, diffClass] = gapCents > 0
+    ? ["Faltan", gapCents, cash.shortCents > 0 ? "text-status-error" : "text-status-needs-review"]
     : cash.excessCents > 0 ? ["Sobran", cash.excessCents, "text-status-needs-review"]
     : ["Cuadra", 0, "text-status-confirmed"];
 
@@ -185,7 +184,7 @@ function CashGuide({
       className="sticky top-2 z-10 grid grid-cols-3 gap-2 rounded-md border bg-card px-3 py-2.5 shadow-card md:top-3 md:gap-3 md:px-4 md:py-3"
       role="status"
     >
-      <GuideFigure label="Debes entregar" value={cashToDeliver} />
+      <GuideFigure label="Debes entregar" value={documentLabel} />
       <GuideFigure label="Llevas" value={formatMoney(centsToAmount(totalCents))} />
       <GuideFigure label={label} value={formatMoney(centsToAmount(diffCents))} valueClass={diffClass} />
     </div>
