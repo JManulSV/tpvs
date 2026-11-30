@@ -118,11 +118,12 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - **390 px, `/records/8`:** «Visualizar» and «Editar entrega» stacked at full card width (316 px, 40 px high each), no horizontal overflow.
 - **Build and checks:** `npm test` (20 files, 325 tests), `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed.
 
-**Not exercised in the browser:**
+**Remaining criteria, checked in a second pass (same day):**
 
-- A stale delivery (no stale delivery in the dev data), so «Visualizar» with «Preparar nueva entrega» is covered only by `record-delivery-card.test.ts` and `record-detail-utils.test.ts`.
-- `error` and `canceled` on `/records/new` not redirecting (covered by `image-reading-redirect.test.ts` for the decision function; the effect itself was not run in a browser).
-- `VIEWER` on a `NEEDS_REVIEW` record (no «Confirmar registro»).
+- **`VIEWER` on `NEEDS_REVIEW` (record `#10`):** no «Confirmar registro», «Editar» or «Cancelar» buttons, and no delivery action or «Visualizar» link.
+- **Stale delivery, `EDITOR`:** the dev data has no stale delivery, so the BFF response of `GET /api/records/8/delivery` was intercepted and returned with `is_stale: true` (real response otherwise). The record card showed the chip «Desactualizada», «Visualizar» (`?mode=view`) and «Preparar nueva entrega». In `?mode=view` the screen showed «Ver entrega», the stale banner, and «Preparar nueva entrega» as the edit action. The route was removed afterwards; the database was not changed.
+- **`error` and `canceled` on `/records/new`:** the upload response and `GET /api/records/10` were intercepted, with the real record and only its status changed. `ERROR`: the page stayed on `/records/new`, showed «No se pudo leer la imagen.» with «Reintentar lectura» and «Cancelar registro», and no confirmation dialog. `CANCELED`: the page stayed on `/records/new` and showed «El registro fue cancelado.» The routes were removed afterwards.
+- **Not verified:** a click-through from «Visualizar» to the delivery screen (only the link `href` was checked); the page with mocked data is not a real backend state.
 
 **Follow-up after the checkpoint (user decisions):**
 

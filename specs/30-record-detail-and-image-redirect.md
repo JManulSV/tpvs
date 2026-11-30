@@ -129,25 +129,25 @@ No hay cambios de backend, así que no se ejecuta `make test`.
 
 ## Acceptance criteria
 
-- [ ] En `/records/[id]` de un registro con imagen, la columna lateral muestra en este orden: «Imagen», «Entrega», «Procesamiento automático».
-- [ ] En un registro manual (sin imagen), no aparece «Procesamiento automático», igual que hoy.
-- [ ] «Procesamiento automático» aparece cerrado al cargar la página. Su encabezado muestra el título y el estado del último procesamiento.
-- [ ] Al pulsar el encabezado, el contenido se expande, `aria-expanded` pasa a `true`, y el contenido es el mismo que hoy (proveedor, modelo, inicio, fin e incidencias).
-- [ ] Al recargar la página, el acordeón vuelve a estar cerrado.
-- [ ] Un `EDITOR` ve «Visualizar» y «Editar entrega» en una entrega `CONFIRMED` preparada. «Visualizar» navega a `/records/[id]/delivery?mode=view`.
-- [ ] Con `mode=view`, un `EDITOR` ve la entrega sin formularios editables, sin botón de guardar, con el título «Ver entrega» y con el botón «Editar entrega» que lleva a `/records/[id]/delivery`.
-- [ ] Un `EDITOR` ve «Visualizar» y «Preparar nueva entrega» en una entrega desactualizada.
-- [ ] Un `VIEWER` ve solo «Ver entrega», sin «Visualizar» duplicado.
-- [ ] En registros sin entrega o no `CONFIRMED`, no aparece «Visualizar».
-- [ ] `/records/[id]/delivery?mode=otro` se comporta igual que sin `mode`.
-- [ ] Al terminar la lectura de una imagen (`NEEDS_REVIEW`), `/records/new` redirige a `/records/[id]` sin pulsar ningún botón.
-- [ ] La redirección usa `replace`: «Atrás» desde el detalle no regresa a `/records/new`.
-- [ ] En `error` y `canceled`, `/records/new` no redirige y mantiene sus acciones actuales.
-- [ ] `/records/new` ya no tiene «Confirmar registro» ni abre diálogo de confirmación, y `image-reading-status.tsx` no importa `useConfirmRecord`.
-- [ ] En el detalle, un `EDITOR` confirma el registro `NEEDS_REVIEW` con «Confirmar registro» del encabezado. Un `VIEWER` no lo ve.
-- [ ] No hay cambios en `backend/`, migraciones ni `docs/backend/api-contract.md`.
-- [ ] `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan en `frontend/`.
-- [ ] El checkpoint de navegador de la Fase 4 queda en `docs/frontend/verification-log.md`.
+- [x] En `/records/[id]` de un registro con imagen, la columna lateral muestra en este orden: «Imagen», «Entrega», «Procesamiento automático».
+- [x] En un registro manual (sin imagen), no aparece «Procesamiento automático», igual que hoy.
+- [x] «Procesamiento automático» aparece cerrado al cargar la página. Su encabezado muestra el título y el estado del último procesamiento.
+- [x] Al pulsar el encabezado, el contenido se expande, `aria-expanded` pasa a `true`, y el contenido es el mismo que hoy (proveedor, modelo, inicio, fin e incidencias).
+- [x] Al recargar la página, el acordeón vuelve a estar cerrado.
+- [x] Un `EDITOR` ve «Visualizar» y «Editar entrega» en una entrega `CONFIRMED` preparada. «Visualizar» navega a `/records/[id]/delivery?mode=view`.
+- [x] Con `mode=view`, un `EDITOR` ve la entrega sin formularios editables, sin botón de guardar, con el título «Ver entrega» y con el botón «Editar entrega» que lleva a `/records/[id]/delivery`.
+- [x] Un `EDITOR` ve «Visualizar» y «Preparar nueva entrega» en una entrega desactualizada.
+- [x] Un `VIEWER` ve solo «Ver entrega», sin «Visualizar» duplicado.
+- [x] En registros sin entrega o no `CONFIRMED`, no aparece «Visualizar».
+- [x] `/records/[id]/delivery?mode=otro` se comporta igual que sin `mode`.
+- [x] Al terminar la lectura de una imagen (`NEEDS_REVIEW`), `/records/new` redirige a `/records/[id]` sin pulsar ningún botón.
+- [x] La redirección usa `replace`: «Atrás» desde el detalle no regresa a `/records/new`.
+- [x] En `error` y `canceled`, `/records/new` no redirige y mantiene sus acciones actuales.
+- [x] `/records/new` ya no tiene «Confirmar registro» ni abre diálogo de confirmación, y `image-reading-status.tsx` no importa `useConfirmRecord`.
+- [x] En el detalle, un `EDITOR` confirma el registro `NEEDS_REVIEW` con «Confirmar registro» del encabezado. Un `VIEWER` no lo ve.
+- [x] No hay cambios en `backend/`, migraciones ni `docs/backend/api-contract.md`.
+- [x] `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan en `frontend/`.
+- [x] El checkpoint de navegador de la Fase 4 queda en `docs/frontend/verification-log.md`.
 
 ## Decisions
 
