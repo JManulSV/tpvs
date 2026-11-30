@@ -440,10 +440,10 @@ describe("getDeliveryHeading", () => {
 });
 
 describe("buildDeliveryFormValues", () => {
-  it("starts a new delivery all in cash with an empty extra commission", () => {
+  it("starts a new delivery all in cash with a 0.80% extra commission", () => {
     expect(buildDeliveryFormValues(null, "Maria", "200.00")).toMatchObject({
       requested_cash_amount: "200.00",
-      cash_commission_percentage: "",
+      cash_commission_percentage: "0.80",
     });
   });
 

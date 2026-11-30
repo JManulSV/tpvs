@@ -83,6 +83,9 @@ export type DeliverySplitPreview = {
   hasCash: boolean;
 };
 
+/** Extra commission a new Delivery starts with; the Editor changes it per case. */
+export const DEFAULT_CASH_COMMISSION_PERCENTAGE = "0.80";
+
 const PERCENTAGE_PATTERN = /^\d{1,3}(?:\.\d{1,2})?$/;
 
 /**
@@ -382,7 +385,7 @@ export function buildDeliveryFormValues(
     delivered_by_name: delivery?.delivered_by_name ?? userName,
     received_by_name: delivery?.received_by_name ?? "",
     requested_cash_amount: delivery?.requested_cash_amount ?? currentReturnAmount,
-    cash_commission_percentage: delivery?.cash_commission_percentage ?? "",
+    cash_commission_percentage: delivery?.cash_commission_percentage ?? DEFAULT_CASH_COMMISSION_PERCENTAGE,
     denominations: officialDenominationValues.map((value) => ({
       value,
       quantity: String(quantities.get(value) ?? 0),

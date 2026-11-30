@@ -66,6 +66,9 @@ export function DeliveryReturnSplit({
 
   const allTransfer = split.requestedCashCents === 0;
   const allCash = split.requestedCashCents === split.returnCents;
+  // The extra commission only applies to cash. With everything by transfer the field is hidden,
+  // unless its value is invalid and the Editor still has to fix it.
+  const showPercentage = !allTransfer || split.percentage === null;
 
   function handleTransferChange(raw: string) {
     const value = sanitizeAmountInput(raw);
@@ -119,30 +122,32 @@ export function DeliveryReturnSplit({
               value={requestedCashAmount}
             />
           </FormField>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <FormField id="split-percentage" label="Comisión extra por efectivo">
-              <span className="relative block">
-                <input
-                  aria-describedby="split-percentage-hint"
-                  aria-invalid={percentageInvalid}
-                  aria-required="true"
-                  className={cn(fieldControl, "pr-8 tabular-nums")}
-                  id="split-percentage"
-                  inputMode="decimal"
-                  onBlur={() => setPercentageTouched(true)}
-                  onChange={(event) => onPercentageChange(sanitizeAmountInput(event.target.value))}
-                  placeholder="0.00"
-                  value={cashCommissionPercentage}
-                />
-                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm font-semibold text-muted-foreground">
-                  %
+          {showPercentage && (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <FormField id="split-percentage" label="Comisión extra por efectivo">
+                <span className="relative block">
+                  <input
+                    aria-describedby="split-percentage-hint"
+                    aria-invalid={percentageInvalid}
+                    aria-required="true"
+                    className={cn(fieldControl, "pr-8 tabular-nums")}
+                    id="split-percentage"
+                    inputMode="decimal"
+                    onBlur={() => setPercentageTouched(true)}
+                    onChange={(event) => onPercentageChange(sanitizeAmountInput(event.target.value))}
+                    placeholder="0.00"
+                    value={cashCommissionPercentage}
+                  />
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm font-semibold text-muted-foreground">
+                    %
+                  </span>
                 </span>
-              </span>
-            </FormField>
-            <p className="text-xs/4 font-medium text-muted-foreground" id="split-percentage-hint">
-              Cambia según el caso. Solo se cobra sobre lo que se entrega en efectivo.
-            </p>
-          </div>
+              </FormField>
+              <p className="text-xs/4 font-medium text-muted-foreground" id="split-percentage-hint">
+                Cambia según el caso. Solo se cobra sobre lo que se entrega en efectivo.
+              </p>
+            </div>
+          )}
           {errors.length > 0 && <SplitErrors errors={errors} />}
         </div>
 
@@ -183,12 +188,12 @@ export function ReturnSplitSummary({
 
   return (
     <div className="min-w-0">
-      <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-primary">
+      <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-chart-1">
         <div className="bg-brand-sky" style={{ width: `${transferPercent}%` }} />
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs/4 font-medium text-muted-foreground">
         <span><Dot className="bg-brand-sky" />Transferencia {transferPercent}%</span>
-        <span><Dot className="bg-primary" />Efectivo {100 - transferPercent}%</span>
+        <span><Dot className="bg-chart-1" />Efectivo {100 - transferPercent}%</span>
       </p>
       <dl className="mt-4 flex flex-col">
         <LedgerRow label="Retorno oficial" value={formatMoney(returnAmount)} />

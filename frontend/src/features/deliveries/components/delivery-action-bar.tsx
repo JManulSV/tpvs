@@ -61,7 +61,12 @@ export function DeliveryActionBar({
           variant={clean ? "default" : "outline"}
         >
           <FileText aria-hidden="true" />
-          {isGenerating ? "Generando…" : "Generar recibo (Word)"}
+          {isGenerating ? "Generando…" : (
+            <>
+              <span className="md:hidden">Exportar</span>
+              <span className="hidden md:inline">Generar recibo (Word)</span>
+            </>
+          )}
         </Button>
       </div>
     </div>

@@ -176,7 +176,7 @@ Referencia visual: `DeliveryPrepare.dc.html`, `DeliveryPrepareMobile.dc.html` y 
 - **Desglose de efectivo:** la guía fija («Debes entregar», «Llevas», diferencia) y los avisos de faltante se refieren a «Efectivo a entregar».
 - **Sin efectivo:** con efectivo a entregar `0.00` se oculta el desglose y se muestra el aviso «No hay entrega en efectivo…». El selector de monto del documento muestra «No aplica…».
 - **Obsoleta:** `DeliveryUpdate` muestra la nota de reparto: se conserva el efectivo solicitado y la transferencia toma la diferencia.
-- **Valores iniciales al crear:** «Todo en efectivo» (efectivo solicitado = retorno oficial, igual que el comportamiento anterior) y comisión extra vacía.
+- **Valores iniciales al crear:** «Todo en efectivo» (efectivo solicitado = retorno oficial, igual que el comportamiento anterior) y comisión extra `0.80`% (transferencia en `0.00`). El Editor la cambia según el caso. Con todo por transferencia se oculta el campo de comisión extra, porque solo aplica al efectivo; si su valor es inválido se sigue mostrando para poder corregirlo. Decisión del usuario durante la implementación (antes: comisión vacía).
 - `VIEWER` ve el reparto y el resumen en la vista de solo lectura, sin controles.
 
 ## Word
