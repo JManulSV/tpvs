@@ -1,6 +1,6 @@
 # SPEC 28 — Retorno por transferencia y efectivo con comisión de efectivo
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 11, SPEC 12, SPEC 14, SPEC 22, SPEC 27
 > **Date:** 2026-11-26
 > **Objective:** Permitir que la entrega divida el retorno oficial entre transferencia y efectivo, y aplicar una comisión adicional, capturada por el Editor, solo a la parte en efectivo.
@@ -224,30 +224,30 @@ Referencia visual: `DeliveryPrepare.dc.html`, `DeliveryPrepareMobile.dc.html` y 
 
 ## Acceptance criteria
 
-- [ ] `migrate:fresh` crea `deliveries.requested_cash_amount`, `cash_commission_percentage`, `cash_commission` y `cash_amount`, todas `NOT NULL` con sus checks.
-- [ ] Con retorno oficial `200.00`, `requested_cash_amount=100.00` y `cash_commission_percentage=10.00`, el `PUT` guarda `cash_commission=10.00` y `cash_amount=90.00`. El `GET` devuelve `transfer_amount=100.00`.
-- [ ] Con `requested_cash_amount=200.00` y `10.00%`, se guarda `cash_amount=180.00` y `transfer_amount=0.00`.
-- [ ] Con `requested_cash_amount=0.00`, `cash_amount=0.00` y un desglose vacío se guarda.
-- [ ] Con `cash_amount=0.00` (todo por transferencia o `100%`), un desglose con efectivo responde `422` en `denominations` y no escribe `Delivery` ni `History`.
-- [ ] `requested_cash_amount` mayor que el retorno oficial responde `409` con `reason=CASH_REQUEST_EXCEEDS_RETURN` y no escribe `Delivery` ni `History`.
-- [ ] Un `PUT` sin `requested_cash_amount` o sin `cash_commission_percentage` responde `422`. Un porcentaje fuera de `0–100` o con tres decimales responde `422`.
-- [ ] Un `PUT` con `transfer_amount`, `cash_commission`, `cash_amount` o `prepared_return_amount` responde `422`.
-- [ ] Con `cash_amount=90.00`, un desglose de `89.00` se guarda y uno de `88.50` responde `CASH_MISMATCH` con `expected_amount=90.00`.
-- [ ] `prepared_return_amount` sigue siendo el retorno oficial (`200.00` en el ejemplo).
-- [ ] Cambiar el retorno del registro marca la entrega como obsoleta y bloquea el Word, igual que hoy.
-- [ ] Cambiar el efectivo solicitado o el porcentaje escribe un evento `requested_cash_amount` o `cash_commission_percentage`. No hay eventos `transfer_amount`, `cash_commission` ni `cash_amount`.
-- [ ] Para `cash_amount=93.55`, las opciones documentales son `93.00`, `93.50` y `94.00`. Una opción calculada desde el retorno oficial se rechaza.
-- [ ] Con `cash_amount=0.00`, `document_return_amount=0.00` genera el Word y cualquier otro valor se rechaza.
-- [ ] El Word del caso `200 / 100 / 10%` con importe documental `90.00` dice «la cantidad de $190.00» con su importe en palabras. Trae la tabla `TIPO | COMISIÓN | RETORNO` con `Transferencia | $0.00 | $100.00` y `Efectivo | 10.00% · $10.00 | $90.00`, seguida de la tabla de denominaciones.
-- [ ] El Word de todo por transferencia (`200.00`) dice «la cantidad de $200.00». La tabla nueva trae las dos filas (`Efectivo` en `$0.00`). No hay tabla de denominaciones ni las líneas de efectivo bruto, importe de entrega o cambio.
-- [ ] `GET /api/reports`, el Excel y el dashboard devuelven los mismos montos antes y después de preparar una entrega con transferencia.
-- [ ] `VIEWER` ve el reparto en solo lectura y recibe `403` en el `PUT`.
-- [ ] En la pantalla, editar «Por transferencia» ajusta «En efectivo» y viceversa. Los atajos ponen todo en un lado. El payload envía solo `requested_cash_amount`.
-- [ ] Con efectivo a entregar `0.00`, la pantalla oculta el desglose y el selector de monto del documento muestra «No aplica».
-- [ ] La vista previa del frontend coincide al centavo con la respuesta de Laravel en los cinco casos de la tabla (tests de `deliverySplitPreview`).
-- [ ] La suite backend pasa con `make test` y `pint` no reporta cambios en los archivos tocados.
-- [ ] `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] `docs/frontend/verification-log.md` registra el checkpoint en el navegador y los dos `.docx`.
+- [x] `migrate:fresh` crea `deliveries.requested_cash_amount`, `cash_commission_percentage`, `cash_commission` y `cash_amount`, todas `NOT NULL` con sus checks.
+- [x] Con retorno oficial `200.00`, `requested_cash_amount=100.00` y `cash_commission_percentage=10.00`, el `PUT` guarda `cash_commission=10.00` y `cash_amount=90.00`. El `GET` devuelve `transfer_amount=100.00`.
+- [x] Con `requested_cash_amount=200.00` y `10.00%`, se guarda `cash_amount=180.00` y `transfer_amount=0.00`.
+- [x] Con `requested_cash_amount=0.00`, `cash_amount=0.00` y un desglose vacío se guarda.
+- [x] Con `cash_amount=0.00` (todo por transferencia o `100%`), un desglose con efectivo responde `422` en `denominations` y no escribe `Delivery` ni `History`.
+- [x] `requested_cash_amount` mayor que el retorno oficial responde `409` con `reason=CASH_REQUEST_EXCEEDS_RETURN` y no escribe `Delivery` ni `History`.
+- [x] Un `PUT` sin `requested_cash_amount` o sin `cash_commission_percentage` responde `422`. Un porcentaje fuera de `0–100` o con tres decimales responde `422`.
+- [x] Un `PUT` con `transfer_amount`, `cash_commission`, `cash_amount` o `prepared_return_amount` responde `422`.
+- [x] Con `cash_amount=90.00`, un desglose de `89.00` se guarda y uno de `88.50` responde `CASH_MISMATCH` con `expected_amount=90.00`.
+- [x] `prepared_return_amount` sigue siendo el retorno oficial (`200.00` en el ejemplo).
+- [x] Cambiar el retorno del registro marca la entrega como obsoleta y bloquea el Word, igual que hoy.
+- [x] Cambiar el efectivo solicitado o el porcentaje escribe un evento `requested_cash_amount` o `cash_commission_percentage`. No hay eventos `transfer_amount`, `cash_commission` ni `cash_amount`.
+- [x] Para `cash_amount=93.55`, las opciones documentales son `93.00`, `93.50` y `94.00`. Una opción calculada desde el retorno oficial se rechaza.
+- [x] Con `cash_amount=0.00`, `document_return_amount=0.00` genera el Word y cualquier otro valor se rechaza.
+- [x] El Word del caso `200 / 100 / 10%` con importe documental `90.00` dice «la cantidad de $190.00» con su importe en palabras. Trae la tabla `TIPO | COMISIÓN | RETORNO` con `Transferencia | $0.00 | $100.00` y `Efectivo | 10.00% · $10.00 | $90.00`, seguida de la tabla de denominaciones.
+- [x] El Word de todo por transferencia (`200.00`) dice «la cantidad de $200.00». La tabla nueva trae las dos filas (`Efectivo` en `$0.00`). No hay tabla de denominaciones ni las líneas de efectivo bruto, importe de entrega o cambio.
+- [x] `GET /api/reports`, el Excel y el dashboard devuelven los mismos montos antes y después de preparar una entrega con transferencia.
+- [x] `VIEWER` ve el reparto en solo lectura y recibe `403` en el `PUT`.
+- [x] En la pantalla, editar «Por transferencia» ajusta «En efectivo» y viceversa. Los atajos ponen todo en un lado. El payload envía solo `requested_cash_amount`.
+- [x] Con efectivo a entregar `0.00`, la pantalla oculta el desglose y el selector de monto del documento muestra «No aplica».
+- [x] La vista previa del frontend coincide al centavo con la respuesta de Laravel en los cinco casos de la tabla (tests de `deliverySplitPreview`).
+- [x] La suite backend pasa con `make test` y `pint` no reporta cambios en los archivos tocados.
+- [x] `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] `docs/frontend/verification-log.md` registra el checkpoint en el navegador y los dos `.docx`.
 
 ## Decisions
 
