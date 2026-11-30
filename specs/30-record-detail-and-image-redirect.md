@@ -84,7 +84,7 @@ Sin cambios de layout en escritorio ni en móvil; solo cambia el orden.
 - Un valor de `mode` distinto de `view` se ignora (comportamiento normal).
 - Con `mode=view`, no se muestra botón de guardar, ni formularios editables.
 - El título de la pantalla es «Ver entrega» cuando existe una entrega y la pantalla es de solo lectura (`VIEWER` o `mode=view`). Nunca «Preparar entrega» en ese caso.
-- El aviso de solo lectura para un `EDITOR` con `mode=view` dice: «Estás viendo la entrega en modo de solo lectura. Para modificarla, vuelve al registro y usa la acción de entrega.». Para `VIEWER` se mantiene el texto actual.
+- Para un `EDITOR` con `mode=view` y registro `CONFIRMED`, en la misma fila que el título, a la derecha, aparece el botón «Editar entrega» (o «Preparar nueva entrega» si la entrega está desactualizada) que lleva a `/records/[id]/delivery`. Solo `EDITOR`. No hay botón de guardar en esa vista. Si el registro no está `CONFIRMED`, aparece «El registro no está confirmado…» y no el botón. `VIEWER` ve el aviso «Tienes acceso de solo lectura…», sin botón.
 
 ### Flujo de imagen (`image-reading-status.tsx`)
 
@@ -135,7 +135,7 @@ No hay cambios de backend, así que no se ejecuta `make test`.
 - [ ] Al pulsar el encabezado, el contenido se expande, `aria-expanded` pasa a `true`, y el contenido es el mismo que hoy (proveedor, modelo, inicio, fin e incidencias).
 - [ ] Al recargar la página, el acordeón vuelve a estar cerrado.
 - [ ] Un `EDITOR` ve «Visualizar» y «Editar entrega» en una entrega `CONFIRMED` preparada. «Visualizar» navega a `/records/[id]/delivery?mode=view`.
-- [ ] Con `mode=view`, un `EDITOR` ve la entrega sin formularios editables, sin botón de guardar, con el título «Ver entrega» y con el aviso de solo lectura para `EDITOR`.
+- [ ] Con `mode=view`, un `EDITOR` ve la entrega sin formularios editables, sin botón de guardar, con el título «Ver entrega» y con el botón «Editar entrega» que lleva a `/records/[id]/delivery`.
 - [ ] Un `EDITOR` ve «Visualizar» y «Preparar nueva entrega» en una entrega desactualizada.
 - [ ] Un `VIEWER` ve solo «Ver entrega», sin «Visualizar» duplicado.
 - [ ] En registros sin entrega o no `CONFIRMED`, no aparece «Visualizar».
@@ -156,7 +156,7 @@ No hay cambios de backend, así que no se ejecuta `make test`.
 - **El encabezado del acordeón muestra el estado.** Decisión propia: así el usuario ve el estado sin expandir, que es lo que más se consulta.
 - **Orden de tarjetas: Imagen primero, luego Entrega y Procesamiento.** Pedido del usuario durante la revisión del checkpoint (la primera versión puso Entrega primero). Aplica solo a la columna lateral; el bloque principal no cambia.
 - **Título «Ver entrega» en solo lectura.** Decisión tomada durante la revisión: «Preparar entrega» en una pantalla que no permite preparar confunde. Aplica también a `VIEWER`, que ve la misma pantalla.
-- **Aviso distinto para `EDITOR` en `mode=view`.** Decisión tomada durante la revisión: el texto de `VIEWER` le decía a un `EDITOR` que no podía editar, y sí puede hacerlo desde el registro.
+- **Botón «Editar entrega» en lugar de aviso para `EDITOR` en `mode=view`.** Pedido del usuario durante la revisión. El aviso de texto solo explicaba que no se podía editar desde esa pantalla; el botón deja editar desde la misma vista, y solo para `EDITOR`.
 - **«Visualizar» reutiliza la pantalla de entrega con `?mode=view`.** Elegido por el usuario (vista de solo lectura). Se descarta una pantalla nueva de detalle de entrega, porque duplicaría la vista de solo lectura que ya existe. Se descarta descargar el Word porque no es lo pedido.
 - **«Visualizar» solo cuando hay entrega.** Decisión propia: sin entrega no hay nada que ver. «Preparar entrega» sigue siendo la acción principal.
 - **`VIEWER` no ve un «Visualizar» duplicado.** Decisión propia: en `VIEWER` el botón principal ya es «Ver entrega».

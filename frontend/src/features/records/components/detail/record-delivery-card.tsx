@@ -40,7 +40,7 @@ function DeliveryAction({ state, recordId }: { state: DeliveryCardState; recordI
   const showView = canView && actionLabel !== "Ver entrega";
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
+    <div className="flex flex-col gap-2">
       {showView && (
         <Link
           className={buttonVariants({ className: "h-10 w-full", variant: "outline" })}

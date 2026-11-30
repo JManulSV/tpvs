@@ -128,6 +128,6 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 
 - **Side column order:** the user kept Imagen → Entrega → Procesamiento. The spec and the records doc now say so; the order verified above (Entrega first) is superseded.
 - **Heading in read-only mode:** `/records/[id]/delivery` is titled «Ver entrega» whenever an existing delivery is shown read-only (`VIEWER`, or `?mode=view`). It was «Preparar entrega» before, for every delivery.
-- **Note for `EDITOR` in `?mode=view`:** «Estás viendo la entrega en modo de solo lectura. Para modificarla, vuelve al registro y usa la acción de entrega.» `VIEWER` keeps «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.»
+- **Action for `EDITOR` in `?mode=view`:** the text note was replaced by an «Editar entrega» link to `/records/[id]/delivery` (or «Preparar nueva entrega» when stale), shown only when the record is `CONFIRMED`. `VIEWER` keeps «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.»
 - **Not re-verified in the browser after the change:** these three items are covered by `delivery-utils.test.ts` only.
 - **Click dispatch in the test browser:** Playwright pointer clicks on «Cerrar sesión» and on «Iniciar sesión» did not produce network requests in this session. `form.requestSubmit()` and DOM `click()` did trigger the same handlers. The frontend dev container also logged an `AssertionError` from undici's parser before it was restarted. The restart did not change the app code, but it is not explained.

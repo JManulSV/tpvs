@@ -145,7 +145,7 @@ For `CASH_MISMATCH` and `CHANGE_REQUIRED`, the backend includes `expected_amount
 ## UI Behavior
 
 - The record detail shows `Preparación de entrega` for `CONFIRMED` records.
-- A read-only screen (`VIEWER`, or `?mode=view`) with an existing delivery is titled `Ver entrega`; an `EDITOR` in `?mode=view` gets a note that points back to the record to edit (SPEC 30).
+- A read-only screen (`VIEWER`, or `?mode=view`) with an existing delivery is titled `Ver entrega`; an `EDITOR` in `?mode=view` gets an `Editar entrega` link (or `Preparar nueva entrega` when stale) to the editable screen, shown beside the title only when the record is `CONFIRMED` (SPEC 30).
 - `EDITOR` sees `Preparar entrega` or `Actualizar entrega`; `VIEWER` sees `Ver entrega`. With `?mode=view` an `EDITOR` gets the same read-only screen as `VIEWER` (SPEC 30).
 - The delivery screen loads the Record and Delivery queries.
 - The gross cash total and three document amount options are calculated for immediate feedback; Laravel remains authoritative.

@@ -372,15 +372,6 @@ export function getDeliveryHeading(delivery: Delivery | null, readOnly = false):
   return { title: "Preparar entrega", saveLabel: "Actualizar entrega" };
 }
 
-/** Explains why the screen is read-only. An EDITOR in `?mode=view` can edit from the record. */
-export function getDeliveryReadOnlyNote(role: AuthUser["role"], isViewMode: boolean): string {
-  if (role === "EDITOR" && isViewMode) {
-    return "Estás viendo la entrega en modo de solo lectura. Para modificarla, vuelve al registro y usa la acción de entrega.";
-  }
-
-  return "Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.";
-}
-
 function todayIsoDate(): string {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
