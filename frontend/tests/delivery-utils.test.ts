@@ -202,6 +202,8 @@ describe("getCashCheck", () => {
       cashCents: 980000,
       shortCashCents: 0,
       shortDocumentCents: 0,
+      shortCents: 0,
+      targetCents: 980000,
       excessCents: 0,
       tone: "ok",
       label: "El efectivo cuadra con lo que se entrega",
@@ -213,6 +215,8 @@ describe("getCashCheck", () => {
       cashCents: 983000,
       shortCashCents: 0,
       shortDocumentCents: 0,
+      shortCents: 0,
+      targetCents: 980000,
       excessCents: 3000,
       tone: "excess",
       label: "Excede por $30.00 · requiere declarar cambio",
@@ -223,7 +227,9 @@ describe("getCashCheck", () => {
     expect(getCashCheck({ ...base, denominations: breakdown(scenarios.faltante) })).toEqual({
       cashCents: 968000,
       shortCashCents: 12000,
-      shortDocumentCents: 0,
+      shortDocumentCents: 12000,
+      shortCents: 12000,
+      targetCents: 980000,
       excessCents: 0,
       tone: "short",
       label: "Faltan $120.00 en efectivo para cubrir $9,800.00",
@@ -237,7 +243,7 @@ describe("getCashCheck", () => {
 
   it("flags a difference of more than $1.00", () => {
     const short = getCashCheck({ ...base, denominations: [{ value: "1.00", quantity: 9798 }, { value: "0.50", quantity: 1 }] });
-    expect(short).toMatchObject({ shortCashCents: 150, shortDocumentCents: 0, tone: "short" });
+    expect(short).toMatchObject({ shortCashCents: 150, shortDocumentCents: 150, shortCents: 150, tone: "short" });
 
     const excess = getCashCheck({ ...base, denominations: [{ value: "1.00", quantity: 9801 }, { value: "0.50", quantity: 1 }] });
     expect(excess).toMatchObject({ excessCents: 150, tone: "excess" });
@@ -262,6 +268,47 @@ describe("getCashCheck", () => {
     });
   });
 
+  it("checks cash_amount as a backup when the document amount is met", () => {
+    // Cash to deliver 93.55; the document options are 93.00, 93.50 and 94.00.
+    const split = deliverySplitPreview({ returnAmount: "93.55", requestedCashAmount: "93.55", cashCommissionPercentage: "0" });
+    const breakdownOf = (...rows: Array<[string, number]>) => rows.map(([value, quantity]) => ({ value, quantity }));
+
+    // 93.00 counted: within $1.00 of both targets.
+    expect(getCashCheck({ split, documentAmount: "93.00", denominations: breakdownOf(["1.00", 93]) }))
+      .toMatchObject({ shortCashCents: 0, shortDocumentCents: 0, shortCents: 0, tone: "ok" });
+
+    // 92.20 counted with document 93.00: the document shortfall is within tolerance,
+    // so the cash_amount check is the one that fails and it names cash_amount.
+    expect(getCashCheck({ split, documentAmount: "93.00", denominations: breakdownOf(["1.00", 92], ["0.10", 2]) }))
+      .toMatchObject({
+        shortCashCents: 135,
+        shortDocumentCents: 0,
+        shortCents: 135,
+        targetCents: 9355,
+        tone: "short",
+        label: "Faltan $1.35 en efectivo para cubrir $93.55",
+      });
+
+    // 92.50 counted with document 94.00: the document shortfall is the main one.
+    expect(getCashCheck({ split, documentAmount: "94.00", denominations: breakdownOf(["1.00", 92], ["0.50", 1]) }))
+      .toMatchObject({
+        shortDocumentCents: 150,
+        shortCents: 150,
+        targetCents: 9400,
+        tone: "short",
+        label: "Faltan $1.50 en efectivo para cubrir $94.00",
+      });
+
+    // 92.20 counted with document 93.50: the document shortfall is the main one.
+    expect(getCashCheck({ split, documentAmount: "93.50", denominations: breakdownOf(["1.00", 92], ["0.10", 2]) }))
+      .toMatchObject({
+        shortDocumentCents: 130,
+        shortCents: 130,
+        targetCents: 9350,
+        label: "Faltan $1.30 en efectivo para cubrir $93.50",
+      });
+  });
+
   it("has nothing to reconcile without cash", () => {
     const split = deliverySplitPreview({ returnAmount: "200.00", requestedCashAmount: "0", cashCommissionPercentage: "10" });
 
@@ -269,6 +316,8 @@ describe("getCashCheck", () => {
       cashCents: 0,
       shortCashCents: 0,
       shortDocumentCents: 0,
+      shortCents: 0,
+      targetCents: 0,
       excessCents: 0,
       tone: "ok",
       label: "Todo el retorno va por transferencia",

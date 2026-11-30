@@ -196,9 +196,14 @@ export function parseQuantityInput(raw: string): string {
 
 export type CashCheck = {
   cashCents: number;
-  /** Missing cash beyond the tolerance against the cash to deliver; blocks saving. */
+  /** Missing cash beyond the tolerance against cash_amount (the PUT rule); blocks saving. */
   shortCashCents: number;
+  /** Missing cash beyond the tolerance against the document amount; blocks the Word only. */
   shortDocumentCents: number;
+  /** The main shortfall: the document shortfall if any, otherwise the cash_amount shortfall. */
+  shortCents: number;
+  /** Amount the main shortfall is measured against: the document amount, or cash_amount when only it fails. */
+  targetCents: number;
   excessCents: number;
   tone: "ok" | "short" | "excess";
   label: string;
@@ -230,6 +235,8 @@ export function getCashCheck({
       cashCents: 0,
       shortCashCents: 0,
       shortDocumentCents: 0,
+      shortCents: 0,
+      targetCents: 0,
       excessCents: 0,
       tone: split.valid ? "ok" : "short",
       label: split.valid
@@ -239,22 +246,23 @@ export function getCashCheck({
   }
 
   const cashCents = denominationsTotalCents(denominations);
+  const documentCents = toCents(documentAmount);
+  // The document amount is the target. cash_amount is checked too, because Laravel's PUT
+  // reconciles the breakdown against it; it only shows when it is the check that fails.
+  const shortDocumentCents = beyondTolerance(documentCents - cashCents);
   const shortCashCents = beyondTolerance(split.cashCents - cashCents);
-  // Like the template, the document shortfall only counts once the cash to deliver is covered.
-  const shortDocumentCents = shortCashCents > 0 ? 0 : beyondTolerance(toCents(documentAmount) - cashCents);
-  const excessCents = beyondTolerance(cashCents - toCents(documentAmount));
-  const base = { cashCents, shortCashCents, shortDocumentCents, excessCents };
+  const excessCents = beyondTolerance(cashCents - documentCents);
+  const shortByDocument = shortDocumentCents > 0;
+  const shortCents = shortByDocument ? shortDocumentCents : shortCashCents;
+  const targetCents = shortByDocument ? documentCents : split.cashCents;
+  const base = { cashCents, shortCashCents, shortDocumentCents, shortCents, targetCents, excessCents };
 
-  if (shortCashCents > 0) {
+  if (shortCents > 0) {
     return {
       ...base,
       tone: "short",
-      label: `Faltan ${formatCents(shortCashCents)} en efectivo para cubrir ${formatCents(split.cashCents)}`,
+      label: `Faltan ${formatCents(shortCents)} en efectivo para cubrir ${formatCents(targetCents)}`,
     };
-  }
-
-  if (shortDocumentCents > 0) {
-    return { ...base, tone: "short", label: `Faltan ${formatCents(shortDocumentCents)} frente al monto del documento` };
   }
 
   if (excessCents > 0) {
