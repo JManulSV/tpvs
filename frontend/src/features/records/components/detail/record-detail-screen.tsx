@@ -73,11 +73,11 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
   // IMAGE records awaiting review show the extracted data with field chips.
   const usesEditor = record.source === "IMAGE" && record.status === "NEEDS_REVIEW";
   const banner = usesEditor ? null : getRecordBanner(record, canEdit);
-  // Side column order: image, AI processing, delivery. DOM order matches the single-column layout.
+  // Side column order: delivery, image, AI processing. DOM order matches the single-column layout.
   const imageCard = record.image !== null ? <RecordImageCard key="image" record={record} /> : null;
   const processingCard = record.source === "IMAGE" ? <RecordProcessingCard key="processing" record={record} /> : null;
   const deliveryCard = <RecordDeliveryCard key="delivery" canEdit={canEdit} record={record} />;
-  const sideCards = [imageCard, processingCard, deliveryCard];
+  const sideCards = [deliveryCard, imageCard, processingCard];
   const companyHint = record.company === null
     ? record.ai_processing?.normalized_extraction?.record.company_name?.value ?? null
     : null;
