@@ -1,3 +1,4 @@
+import type { AuthUser } from "@/features/auth/types";
 import { formatMoney } from "@/lib/format";
 import type { DeliveryFormValues } from "./schemas/delivery.schema";
 import {
@@ -459,4 +460,12 @@ export function getDeliveryBlocks({
   }
 
   return blocks;
+}
+
+/**
+ * Whether the delivery screen allows editing. `?mode=view` opens the read-only view for any role;
+ * any other `mode` value is ignored.
+ */
+export function canEditDeliveryScreen(role: AuthUser["role"], mode: string | string[] | undefined): boolean {
+  return role === "EDITOR" && mode !== "view";
 }
