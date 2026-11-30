@@ -332,7 +332,8 @@ class DeliveryDocumentApiTest extends TestCase
         $this->assertStringContainsString('la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)', $text);
         $this->assertStringContainsString('Cambio que dará el cliente: $30.00', $text);
         $this->assertStringContainsString('Importe de entrega: $920.00', $text);
-        $this->assertStringContainsString('Efectivo bruto: $950.00', $text);
+        $this->assertStringContainsString('Total: $950.00', $text);
+        $this->assertStringNotContainsString('Efectivo bruto', $text);
 
         $this->assertDatabaseCount('histories', 1);
         $after = $this->snapshot($delivery);

@@ -41,10 +41,28 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString('uso de la terminal bancaria', $text);
         $this->assertStringContainsString('07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026', $text);
         $this->assertStringContainsString('Mismos que se entregan de la siguiente manera:', $text);
-        $this->assertStringContainsString('Efectivo bruto: $920.00', $text);
+        $this->assertStringContainsString('Total: $920.00', $text);
+        $this->assertStringNotContainsString('Efectivo bruto', $text);
         $this->assertStringContainsString('Importe de entrega: $920.00', $text);
-        $this->assertStringContainsString('ENTREGA', $text);
-        $this->assertStringContainsString('RECIBE', $text);
+        $this->assertStringNotContainsString('ENTREGA', $text);
+        $this->assertStringNotContainsString('RECIBE', $text);
+    }
+
+    public function test_signatures_are_in_the_footer_and_not_in_the_body_with_and_without_cash(): void
+    {
+        $cash = $this->build($this->delivery(), $this->image('jpeg'));
+        $transfer = $this->build($this->splitDelivery('0.00', '10.00', '0.00', '0.00', []), $this->image('jpeg'), '0.00');
+
+        foreach ([$cash, $transfer] as $path) {
+            $footer = html_entity_decode(strip_tags($this->footerXml($path)), ENT_QUOTES | ENT_XML1);
+            $body = $this->documentText($path);
+
+            $this->assertStringContainsString('ENTREGA', $footer);
+            $this->assertStringContainsString('RECIBE', $footer);
+            $this->assertStringContainsString('SOL QUEZAL FLORES GÓMEZ', $footer);
+            $this->assertStringNotContainsString('ENTREGA', $body);
+            $this->assertStringNotContainsString('RECIBE', $body);
+        }
     }
 
     public function test_the_denomination_table_lists_all_eleven_rows_with_quantities_and_totals(): void
@@ -78,10 +96,10 @@ class DeliveryDocumentBuilderTest extends TestCase
         $text = $this->documentText($path);
 
         $belowTable = substr($text, strpos($text, 'DENOMINACION'));
-        $this->assertStringContainsString('Efectivo bruto: $920.00', $belowTable);
+        $this->assertStringContainsString('Total: $920.00', $belowTable);
         $this->assertStringContainsString('Importe de entrega: $920.00', $belowTable);
 
-        $signatures = $this->tableRows($path, 2);
+        $signatures = $this->tableRows($path, 0, true);
         $this->assertSame(['ENTREGA', 'RECIBE'], $signatures[0]);
         $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', 'JUAN PÉREZ'], $signatures[2]);
     }
@@ -100,7 +118,7 @@ class DeliveryDocumentBuilderTest extends TestCase
             'la cantidad de $900.50 (NOVECIENTOS PESOS 50/100 M.N.)',
             $text,
         );
-        $this->assertStringContainsString('Efectivo bruto: $920.00', $text);
+        $this->assertStringContainsString('Total: $920.00', $text);
         $this->assertStringContainsString('Importe de entrega: $900.50', $text);
         $this->assertStringContainsString('Cambio que dará el cliente: $19.50', $text);
     }
@@ -109,7 +127,7 @@ class DeliveryDocumentBuilderTest extends TestCase
     {
         $path = $this->build($this->delivery(receivedBy: null), $this->image('jpeg'));
 
-        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', ''], $this->tableRows($path, 2)[2]);
+        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', ''], $this->tableRows($path, 0, true)[2]);
     }
 
     public function test_week_range_across_years_shows_both_years(): void
@@ -170,8 +188,8 @@ class DeliveryDocumentBuilderTest extends TestCase
         $width = (int) $match[1];
         $height = (int) $match[2];
         $this->assertEqualsWithDelta(3 / 2, $width / $height, 0.02);
-        $this->assertLessThanOrEqual(420, $width);
-        $this->assertLessThanOrEqual(230, $height);
+        $this->assertLessThanOrEqual(300, $width);
+        $this->assertLessThanOrEqual(160, $height);
     }
 
     public function test_an_unreadable_image_fails_and_leaves_no_temporary_documents(): void
@@ -232,7 +250,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         ], $this->tableRows($path, 0));
         $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 1)[0]);
         $this->assertLessThan(strpos($text, 'DENOMINACION'), strpos($text, 'TIPO'));
-        $this->assertStringContainsString('Efectivo bruto: $90.00', $text);
+        $this->assertStringContainsString('Total: $90.00', $text);
         $this->assertStringContainsString('Importe de entrega: $90.00', $text);
     }
 
@@ -254,9 +272,10 @@ class DeliveryDocumentBuilderTest extends TestCase
         ], $this->tableRows($path, 0));
         $this->assertStringNotContainsString('DENOMINACION', $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
+        $this->assertStringNotContainsString('Total:', $text);
         $this->assertStringNotContainsString('Importe de entrega', $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
-        $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 1)[0]);
+        $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 0, true)[0]);
     }
 
     private function delivery(
@@ -364,10 +383,29 @@ class DeliveryDocumentBuilderTest extends TestCase
     }
 
     /** @return list<list<string>> */
-    private function tableRows(string $path, int $tableIndex): array
+    private function footerXml(string $path): string
+    {
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path) === true, 'The result must be a valid zip/docx file.');
+
+        $xml = '';
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            if (preg_match('#^word/footer\d*\.xml$#', $zip->getNameIndex($i))) {
+                $xml = $zip->getFromIndex($i);
+                break;
+            }
+        }
+        $zip->close();
+
+        $this->assertNotSame('', $xml, 'The document must contain a footer.');
+
+        return $xml;
+    }
+
+    private function tableRows(string $path, int $tableIndex, bool $inFooter = false): array
     {
         $dom = new \DOMDocument;
-        $dom->loadXML($this->documentXml($path));
+        $dom->loadXML($inFooter ? $this->footerXml($path) : $this->documentXml($path));
         $xpath = new \DOMXPath($dom);
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
 
