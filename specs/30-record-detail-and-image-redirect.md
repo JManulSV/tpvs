@@ -1,6 +1,6 @@
 # SPEC 30 — Detalle del registro más ligero y redirección a edición al generar desde imagen
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 08, SPEC 09, SPEC 20, SPEC 21, SPEC 22
 > **Date:** 2026-11-30
 > **Objective:** Mostrar primero la información de entregas en el detalle del registro, plegar el procesamiento automático en un acordeón cerrado, agregar un botón «Visualizar» a la entrega y llevar al usuario a la pantalla de edición cuando termina la lectura de una imagen.

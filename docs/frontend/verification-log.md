@@ -103,3 +103,30 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 **Not verified here:** that each `.docx` fits on one Letter page with the signatures at the same position. The environment has no LibreOffice or Word to render the documents, so this needs a visual check in Word. The author reviewed a generated document and reported that it looks correct; the page count was not measured.
 
 **Not exercised in the browser:** the `92.20` case from the spec. Official denominations start at `0.50`, so `92.20` cannot be counted with the real controls; it is covered by `delivery-utils.test.ts`. Playwright's pointer clicks on the document-amount radios and the save button did not register; the same React handlers were triggered with DOM clicks, and the resulting `PUT` and `POST` requests were confirmed in the network log. Console errors: none.
+
+## Record detail and image redirect (SPEC 30)
+
+**Date:** 2026-11-30. Playwright MCP drove the local stack (Next.js dev server in Compose, real BFF and Laravel) at 1280 px, plus a 390 px pass. Accounts: `editor@test.com` and `viewer@test.com`.
+
+- **Record `#8` (IMAGE, CONFIRMED, delivery prepared), `EDITOR`:** side column order was Entrega, Imagen recibida, Procesamiento automático. «Procesamiento automático» was collapsed on load (`aria-expanded="false"`, no content in the DOM); the header showed «Completada». Clicking it set `aria-expanded="true"`, and the region named by `aria-controls` showed provider, model, start, end, and the issues. «Visualizar» (`/records/8/delivery?mode=view`) and «Editar entrega» were both present.
+- **`/records/8/delivery?mode=view`, `EDITOR`:** no `<form>`, no save, Word-generation, or «Preparar entrega» button, and only the disabled sidebar search input. The read-only note «Tienes acceso de solo lectura…» appeared for the `EDITOR` as well (copy not changed, see open point below).
+- **`/records/8/delivery?mode=otro`:** same editable screen as without `mode`; the read-only note did not appear, and «Generar recibo (Word)» was in the action bar.
+- **Record `#8`, `VIEWER`:** only «Ver entrega»; no «Visualizar»; the processing card collapsed; no «Confirmar registro».
+- **Record `#7` (MANUAL, CONFIRMED), `EDITOR`:** no «Procesamiento automático» card.
+- **Record `#10` (IMAGE, NEEDS_REVIEW), `EDITOR`:** «Confirmar registro» in the header (not clicked; the record was left unchanged).
+- **Image flow, `EDITOR`:** `prueba1.jpeg` uploaded from `/records/new` (`Subir y procesar`). The status panel showed queued, then reading with elapsed time, for about 70 s. When the record reached `NEEDS_REVIEW` (`/records/11`), the page redirected with no click. «Atrás» from `/records/11` went to `/records/10`, not `/records/new`, which confirms `replace`. `/records/11` showed «Confirmar registro» in the header. **Record `#11` was created by this checkpoint and remains in `tpvs` with its stored image.**
+- **390 px, `/records/8`:** «Visualizar» and «Editar entrega» stacked at full card width (316 px, 40 px high each), no horizontal overflow.
+- **Build and checks:** `npm test` (20 files, 325 tests), `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed.
+
+**Not exercised in the browser:**
+
+- A stale delivery (no stale delivery in the dev data), so «Visualizar» with «Preparar nueva entrega» is covered only by `record-delivery-card.test.ts` and `record-detail-utils.test.ts`.
+- `error` and `canceled` on `/records/new` not redirecting (covered by `image-reading-redirect.test.ts` for the decision function; the effect itself was not run in a browser).
+- `VIEWER` on a `NEEDS_REVIEW` record (no «Confirmar registro»).
+
+**Open points found during the checkpoint:**
+
+- **Heading in read-only mode:** the `<h1>` of `/records/[id]/delivery` reads «Preparar entrega» for every existing delivery, also for `VIEWER`. This is existing behavior (`getDeliveryHeading`), not changed by SPEC 30, but Acceptance criterion 7 of SPEC 30 says «sin "Preparar entrega"», so it is not met as written.
+- **Read-only note for `EDITOR`:** with `?mode=view`, an `EDITOR` sees «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.» The copy is inherited from the `VIEWER` branch.
+- **Side column order in the working tree:** after the checkpoint, the uncommitted `record-detail-screen.tsx` has `[imageCard, deliveryCard, processingCard]`. The order verified above (Entrega, Imagen, Procesamiento) is the one SPEC 30 requires.
+- **Click dispatch in the test browser:** Playwright pointer clicks on «Cerrar sesión» and on «Iniciar sesión» did not produce network requests in this session. `form.requestSubmit()` and DOM `click()` did trigger the same handlers. The frontend dev container also logged an `AssertionError` from undici's parser before it was restarted. The restart did not change the app code, but it is not explained.
