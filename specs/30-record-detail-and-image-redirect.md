@@ -17,7 +17,7 @@ Tres observaciones del uso real después de SPEC 22 y SPEC 21:
 
 **In:**
 
-- Detalle `/records/[recordId]`, columna lateral: el orden pasa a ser **Entrega → Imagen → Procesamiento automático** (hoy es Imagen → Procesamiento → Entrega). Aplica solo a registros con imagen.
+- Detalle `/records/[recordId]`, columna lateral: el orden pasa a ser **Imagen → Entrega → Procesamiento automático** (hoy es Imagen → Procesamiento → Entrega). Aplica solo a registros con imagen.
 - «Procesamiento automático» pasa a un acordeón (disclosure) **cerrado por defecto**. El encabezado siempre visible muestra el título y el estado del último procesamiento. Al expandir se muestra el contenido actual sin cambios de datos.
 - Tarjeta «Entrega»: botón nuevo **«Visualizar»** que abre la entrega en modo de solo lectura. Aparece solo cuando existe una entrega (preparada o desactualizada), para `EDITOR` y `VIEWER`.
 - Modo de solo lectura de `/records/[recordId]/delivery` activado con `?mode=view`. Reutiliza la vista de solo lectura que ya ve el `VIEWER`: sin formularios editables ni botón de guardar.
@@ -57,7 +57,7 @@ export type DeliveryCardState = {
 ### Detalle del registro (`record-detail-screen.tsx`)
 
 ```ts
-const sideCards = [deliveryCard, imageCard, processingCard];
+const sideCards = [imageCard, deliveryCard, processingCard];
 ```
 
 Sin cambios de layout en escritorio ni en móvil; solo cambia el orden.
@@ -82,7 +82,9 @@ Sin cambios de layout en escritorio ni en móvil; solo cambia el orden.
 - `app/(app)/records/[recordId]/delivery/page.tsx` lee `searchParams.mode`.
 - `canEdit = user.role === "EDITOR" && mode !== "view"`. Con `mode=view`, un `EDITOR` ve la misma pantalla que `VIEWER`.
 - Un valor de `mode` distinto de `view` se ignora (comportamiento normal).
-- Con `mode=view`, no se muestra botón de guardar, ni formularios editables, ni «Preparar entrega».
+- Con `mode=view`, no se muestra botón de guardar, ni formularios editables.
+- El título de la pantalla es «Ver entrega» cuando existe una entrega y la pantalla es de solo lectura (`VIEWER` o `mode=view`). Nunca «Preparar entrega» en ese caso.
+- El aviso de solo lectura para un `EDITOR` con `mode=view` dice: «Estás viendo la entrega en modo de solo lectura. Para modificarla, vuelve al registro y usa la acción de entrega.». Para `VIEWER` se mantiene el texto actual.
 
 ### Flujo de imagen (`image-reading-status.tsx`)
 
@@ -96,7 +98,7 @@ Sin cambios de layout en escritorio ni en móvil; solo cambia el orden.
 
 ### Fase 1 — Acordeón de procesamiento y orden de tarjetas
 
-1. `record-detail-screen.tsx`: `sideCards = [deliveryCard, imageCard, processingCard]`.
+1. `record-detail-screen.tsx`: `sideCards = [imageCard, deliveryCard, processingCard]`.
 2. `record-processing-card.tsx`: encabezado con disclosure cerrado por defecto, `aria-expanded`, `aria-controls` y estado en el encabezado.
 3. Tests: orden de tarjetas; acordeón cerrado al cargar; expandir muestra el contenido actual.
 
@@ -127,13 +129,13 @@ No hay cambios de backend, así que no se ejecuta `make test`.
 
 ## Acceptance criteria
 
-- [ ] En `/records/[id]` de un registro con imagen, la columna lateral muestra en este orden: «Entrega», «Imagen», «Procesamiento automático».
+- [ ] En `/records/[id]` de un registro con imagen, la columna lateral muestra en este orden: «Imagen», «Entrega», «Procesamiento automático».
 - [ ] En un registro manual (sin imagen), no aparece «Procesamiento automático», igual que hoy.
 - [ ] «Procesamiento automático» aparece cerrado al cargar la página. Su encabezado muestra el título y el estado del último procesamiento.
 - [ ] Al pulsar el encabezado, el contenido se expande, `aria-expanded` pasa a `true`, y el contenido es el mismo que hoy (proveedor, modelo, inicio, fin e incidencias).
 - [ ] Al recargar la página, el acordeón vuelve a estar cerrado.
 - [ ] Un `EDITOR` ve «Visualizar» y «Editar entrega» en una entrega `CONFIRMED` preparada. «Visualizar» navega a `/records/[id]/delivery?mode=view`.
-- [ ] Con `mode=view`, un `EDITOR` ve la entrega sin formularios editables, sin botón de guardar y sin «Preparar entrega».
+- [ ] Con `mode=view`, un `EDITOR` ve la entrega sin formularios editables, sin botón de guardar, con el título «Ver entrega» y con el aviso de solo lectura para `EDITOR`.
 - [ ] Un `EDITOR` ve «Visualizar» y «Preparar nueva entrega» en una entrega desactualizada.
 - [ ] Un `VIEWER` ve solo «Ver entrega», sin «Visualizar» duplicado.
 - [ ] En registros sin entrega o no `CONFIRMED`, no aparece «Visualizar».
@@ -152,7 +154,9 @@ No hay cambios de backend, así que no se ejecuta `make test`.
 - **Un solo spec para los tres pendientes.** Elegido por el usuario, aunque la recomendación era separar la pantalla de detalle (acordeón y «Visualizar») del flujo de imagen, porque el flujo de imagen toca la confirmación. Mitigación: las fases son independientes y cada una deja el sistema funcionando.
 - **Acordeón cerrado por defecto, sin persistencia.** Elegido por el usuario. Se descarta recordar la elección en `localStorage`: agrega estado que no aporta mucho.
 - **El encabezado del acordeón muestra el estado.** Decisión propia: así el usuario ve el estado sin expandir, que es lo que más se consulta.
-- **Orden de tarjetas: Entrega primero, luego Imagen y Procesamiento.** Pedido del usuario. Aplica solo a la columna lateral; el bloque principal no cambia.
+- **Orden de tarjetas: Imagen primero, luego Entrega y Procesamiento.** Pedido del usuario durante la revisión del checkpoint (la primera versión puso Entrega primero). Aplica solo a la columna lateral; el bloque principal no cambia.
+- **Título «Ver entrega» en solo lectura.** Decisión tomada durante la revisión: «Preparar entrega» en una pantalla que no permite preparar confunde. Aplica también a `VIEWER`, que ve la misma pantalla.
+- **Aviso distinto para `EDITOR` en `mode=view`.** Decisión tomada durante la revisión: el texto de `VIEWER` le decía a un `EDITOR` que no podía editar, y sí puede hacerlo desde el registro.
 - **«Visualizar» reutiliza la pantalla de entrega con `?mode=view`.** Elegido por el usuario (vista de solo lectura). Se descarta una pantalla nueva de detalle de entrega, porque duplicaría la vista de solo lectura que ya existe. Se descarta descargar el Word porque no es lo pedido.
 - **«Visualizar» solo cuando hay entrega.** Decisión propia: sin entrega no hay nada que ver. «Preparar entrega» sigue siendo la acción principal.
 - **`VIEWER` no ve un «Visualizar» duplicado.** Decisión propia: en `VIEWER` el botón principal ya es «Ver entrega».

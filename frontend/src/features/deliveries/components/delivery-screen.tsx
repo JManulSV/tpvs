@@ -14,16 +14,22 @@ import { getRecordPeriodLine } from "@/features/records/utils/detail";
 import type { RecordListItem } from "@/features/records/types";
 import { useDelivery } from "../hooks/use-deliveries";
 import type { Delivery } from "../types";
-import { centsToAmount, getDeliveryHeading, toCents } from "../utils";
+import { centsToAmount, getDeliveryHeading, getDeliveryReadOnlyNote, toCents } from "../utils";
 import { DeliveryForm } from "./delivery-form";
 import { DeliveryReadOnly } from "./delivery-read-only";
 
 export function DeliveryScreen({
   canEdit,
+  isEditor,
+  isViewMode,
   recordId,
   userName,
 }: {
   canEdit: boolean;
+  /** True for the EDITOR role; used only to explain a read-only screen. */
+  isEditor: boolean;
+  /** True when opened with `?mode=view` (SPEC 30). */
+  isViewMode: boolean;
   recordId: number;
   /** Prefills «Entrega» when the record has no delivery yet. */
   userName: string;
@@ -78,13 +84,13 @@ export function DeliveryScreen({
 
   return (
     <section aria-labelledby="delivery-heading" className="space-y-6">
-      <DeliveryHeader delivery={delivery} record={record} />
+      <DeliveryHeader delivery={delivery} readOnly={!canPrepare} record={record} />
 
       {!canPrepare && (
         <p className="rounded-md bg-accent px-4 py-3 text-sm font-medium text-accent-foreground" role="note">
           {canEdit
             ? "El registro no está confirmado. La entrega podrá actualizarse cuando vuelva a estar confirmado."
-            : "Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega."}
+            : getDeliveryReadOnlyNote(isEditor ? "EDITOR" : "VIEWER", isViewMode)}
         </p>
       )}
 
@@ -120,7 +126,15 @@ export function DeliveryScreen({
   );
 }
 
-function DeliveryHeader({ delivery, record }: { delivery: Delivery | null; record: RecordListItem }) {
+function DeliveryHeader({
+  delivery,
+  readOnly,
+  record,
+}: {
+  delivery: Delivery | null;
+  readOnly: boolean;
+  record: RecordListItem;
+}) {
   const SourceIcon = record.source === "IMAGE" ? ImageIcon : Pencil;
 
   return (
@@ -133,7 +147,7 @@ function DeliveryHeader({ delivery, record }: { delivery: Delivery | null; recor
         Registro
       </Link>
       <h1 className="text-2xl/8 font-bold tracking-[-0.01em] md:text-[28px]/9" id="delivery-heading">
-        {getDeliveryHeading(delivery).title}
+        {getDeliveryHeading(delivery, readOnly).title}
       </h1>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge status={record.status} />

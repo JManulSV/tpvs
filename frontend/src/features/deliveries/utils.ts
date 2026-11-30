@@ -357,14 +357,28 @@ export function getDeliveryReadiness({
   return { checks, hint, hintTone, canSave, canGenerate };
 }
 
-export function getDeliveryHeading(delivery: Delivery | null): {
-  title: "Preparar entrega" | "Preparar nueva entrega";
+/**
+ * Heading of the delivery screen. A read-only screen for an existing delivery is titled «Ver entrega»
+ * (SPEC 30), so it does not invite preparing the delivery.
+ */
+export function getDeliveryHeading(delivery: Delivery | null, readOnly = false): {
+  title: "Preparar entrega" | "Preparar nueva entrega" | "Ver entrega";
   saveLabel: "Guardar entrega" | "Actualizar entrega";
 } {
   if (delivery === null) return { title: "Preparar entrega", saveLabel: "Guardar entrega" };
+  if (readOnly) return { title: "Ver entrega", saveLabel: "Actualizar entrega" };
   if (delivery.is_stale) return { title: "Preparar nueva entrega", saveLabel: "Actualizar entrega" };
 
   return { title: "Preparar entrega", saveLabel: "Actualizar entrega" };
+}
+
+/** Explains why the screen is read-only. An EDITOR in `?mode=view` can edit from the record. */
+export function getDeliveryReadOnlyNote(role: AuthUser["role"], isViewMode: boolean): string {
+  if (role === "EDITOR" && isViewMode) {
+    return "Estás viendo la entrega en modo de solo lectura. Para modificarla, vuelve al registro y usa la acción de entrega.";
+  }
+
+  return "Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.";
 }
 
 function todayIsoDate(): string {

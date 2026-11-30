@@ -109,7 +109,7 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 **Date:** 2026-11-30. Playwright MCP drove the local stack (Next.js dev server in Compose, real BFF and Laravel) at 1280 px, plus a 390 px pass. Accounts: `editor@test.com` and `viewer@test.com`.
 
 - **Record `#8` (IMAGE, CONFIRMED, delivery prepared), `EDITOR`:** side column order was Entrega, Imagen recibida, Procesamiento automático. «Procesamiento automático» was collapsed on load (`aria-expanded="false"`, no content in the DOM); the header showed «Completada». Clicking it set `aria-expanded="true"`, and the region named by `aria-controls` showed provider, model, start, end, and the issues. «Visualizar» (`/records/8/delivery?mode=view`) and «Editar entrega» were both present.
-- **`/records/8/delivery?mode=view`, `EDITOR`:** no `<form>`, no save, Word-generation, or «Preparar entrega» button, and only the disabled sidebar search input. The read-only note «Tienes acceso de solo lectura…» appeared for the `EDITOR` as well (copy not changed, see open point below).
+- **`/records/8/delivery?mode=view`, `EDITOR`:** no `<form>`, no save, Word-generation, or «Preparar entrega» button, and only the disabled sidebar search input. The read-only note still read «Tienes acceso de solo lectura…» at this point; it was changed afterwards (see the follow-up below).
 - **`/records/8/delivery?mode=otro`:** same editable screen as without `mode`; the read-only note did not appear, and «Generar recibo (Word)» was in the action bar.
 - **Record `#8`, `VIEWER`:** only «Ver entrega»; no «Visualizar»; the processing card collapsed; no «Confirmar registro».
 - **Record `#7` (MANUAL, CONFIRMED), `EDITOR`:** no «Procesamiento automático» card.
@@ -124,9 +124,10 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - `error` and `canceled` on `/records/new` not redirecting (covered by `image-reading-redirect.test.ts` for the decision function; the effect itself was not run in a browser).
 - `VIEWER` on a `NEEDS_REVIEW` record (no «Confirmar registro»).
 
-**Open points found during the checkpoint:**
+**Follow-up after the checkpoint (user decisions):**
 
-- **Heading in read-only mode:** the `<h1>` of `/records/[id]/delivery` reads «Preparar entrega» for every existing delivery, also for `VIEWER`. This is existing behavior (`getDeliveryHeading`), not changed by SPEC 30, but Acceptance criterion 7 of SPEC 30 says «sin "Preparar entrega"», so it is not met as written.
-- **Read-only note for `EDITOR`:** with `?mode=view`, an `EDITOR` sees «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.» The copy is inherited from the `VIEWER` branch.
-- **Side column order in the working tree:** after the checkpoint, the uncommitted `record-detail-screen.tsx` has `[imageCard, deliveryCard, processingCard]`. The order verified above (Entrega, Imagen, Procesamiento) is the one SPEC 30 requires.
+- **Side column order:** the user kept Imagen → Entrega → Procesamiento. The spec and the records doc now say so; the order verified above (Entrega first) is superseded.
+- **Heading in read-only mode:** `/records/[id]/delivery` is titled «Ver entrega» whenever an existing delivery is shown read-only (`VIEWER`, or `?mode=view`). It was «Preparar entrega» before, for every delivery.
+- **Note for `EDITOR` in `?mode=view`:** «Estás viendo la entrega en modo de solo lectura. Para modificarla, vuelve al registro y usa la acción de entrega.» `VIEWER` keeps «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.»
+- **Not re-verified in the browser after the change:** these three items are covered by `delivery-utils.test.ts` only.
 - **Click dispatch in the test browser:** Playwright pointer clicks on «Cerrar sesión» and on «Iniciar sesión» did not produce network requests in this session. `form.requestSubmit()` and DOM `click()` did trigger the same handlers. The frontend dev container also logged an `AssertionError` from undici's parser before it was restarted. The restart did not change the app code, but it is not explained.

@@ -60,7 +60,7 @@ The list supports case-insensitive substring search by company, affiliation, and
 
 ## Detail editing and review (SPEC 21)
 
-- **Side column order (SPEC 30):** delivery, image, then «Procesamiento automático» (only `IMAGE` records). A manual record without an image shows no image card.
+- **Side column order (SPEC 30):** image, delivery, then «Procesamiento automático» (only `IMAGE` records). A manual record without an image shows no image card.
 - **Processing card:** shows status, provider, model, start, end, and the safe `issues` (code and message). There is no attempts list and no «Creado por». It is a disclosure (SPEC 30): collapsed on every page load, not stored in the browser; its header shows the title and the status label, or «Sin procesamiento».
 - **Review of `IMAGE` `NEEDS_REVIEW`:** the main column shows `RecordEditor` read-only: the review banner, the hero with server totals, «Empresa, periodo y comisión» (including «Comisión %»), and each movement («Afiliación», «Banco», «Ingreso») with field chips (`getFieldChip`). Chips are derived from `ai_processing.issues` by field path (`details.{order - 1}.field`, `record.*`).
 - **Editing:** «Editar registro» (`NEEDS_REVIEW`) and «Reabrir para corregir» (`CONFIRMED`) render `ManualRecordForm` in the main column. The side column stays visible. «Cancelar» in the form discards the edit.

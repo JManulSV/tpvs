@@ -23,6 +23,8 @@ export default async function DeliveryPage({
   return (
     <DeliveryScreen
       canEdit={canEditDeliveryScreen(user.role, mode)}
+      isEditor={user.role === "EDITOR"}
+      isViewMode={mode === "view"}
       recordId={id}
       userName={user.name}
     />
