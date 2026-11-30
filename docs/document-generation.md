@@ -236,7 +236,7 @@ The table contains:
            |                  1 |      0     |         $0.00  |
            |                0.5 |      0     |         $0.00  |
            +--------------------+------------+----------------+
-                                      Efectivo bruto: $920.00
+                                      Total: $920.00
                                       Importe de entrega: $920.00
 
 
@@ -258,13 +258,13 @@ The table contains:
 | Amount in words | `MoneyToWordsService` applied to that sum | `CIENTO NOVENTA PESOS 00/100 M.N.`, in parentheses |
 | Concept | Fixed text | `uso de la terminal bancaria` |
 | Week | `Record.week_start_date`, `week_end_date`, `year` | `07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026`; when start and end years differ: `29 DE DICIEMBRE DE 2025 AL 04 DE ENERO DE 2026` |
-| Image | The Record's `Image` | Centered and scaled proportionally to the usable page width; WebP is converted to a temporary PNG |
+| Image | The Record's `Image` | Centered and scaled proportionally to fit a `300 × 160 pt` box (SPEC 29; it is never enlarged, so small images keep their size); WebP is converted to a temporary PNG |
 | Split table (SPEC 28) | After «Mismos que se entregan de la siguiente manera:», always two rows | `Transferencia` · `$0.00` · `transfer_amount`; `Efectivo` · `{cash_commission_percentage}% · {cash_commission}` · `cash_amount`. «COMISIÓN» shows only the extra commission; the base commission is already in the official return |
 | Table | Only when `cash_amount > 0`. All 11 official denominations, highest first | Denomination without `$` (`1000` … `0.5`); integer quantity, `0` when absent; row total `$0.00` |
-| Totals below the table | Only when `cash_amount > 0`. Gross denomination sum and selected document amount; customer change line when applicable | `$150.00` gross, `$120.00` document amount, `Cambio que dará el cliente: $30.00` |
-| Signatures | `ENTREGA` / `RECIBE` with a signature line | `delivered_by_name` under ENTREGA; `received_by_name` or blank under RECIBE |
+| Totals below the table | Only when `cash_amount > 0`. `Total: {gross}` (gross denomination sum, SPEC 29: formerly «Efectivo bruto»), selected document amount, and customer change line when applicable | `Total: $150.00`, `Importe de entrega: $120.00`, `Cambio que dará el cliente: $30.00` |
+| Signatures | `ENTREGA` / `RECIBE` with a signature line, in the page footer on every receipt (SPEC 29) so they stay at the bottom of the sheet, with or without cash. The bottom margin is `2835` twips to reserve their space; the other margins stay `1134` | `delivered_by_name` under ENTREGA; `received_by_name` or blank under RECIBE |
 
-With `cash_amount = 0.00` (everything by transfer) the denomination table and the «Efectivo bruto», «Importe de entrega», and «Cambio que dará el cliente» lines are omitted; the split table remains.
+With `cash_amount = 0.00` (everything by transfer) the denomination table and the «Total», «Importe de entrega», and «Cambio que dará el cliente» lines are omitted; the split table and the footer signatures remain.
 
 The document does not print the original official return separately. That amount remains in the database and is used to detect a stale Delivery. The table total is always gross cash; customer change is shown as a separate calculated line only when gross cash exceeds the selected document amount by more than `$1.00` and the Editor declared it. The selected document amount and gross cash should be labeled distinctly in the document rather than shown as two unlabeled totals.
 
