@@ -6,12 +6,15 @@ import { useForm, useWatch, type FieldPath } from "react-hook-form";
 import { FormField, fieldErrorProps } from "@/components/form-field";
 import type { RecordDetailView } from "@/features/records/types";
 import { useResetOnHide } from "@/hooks/use-reset-on-hide";
+import { formatMoney } from "@/lib/format";
 import { cardSurface, fieldControl } from "@/lib/styles";
 import { useGenerateDeliveryDocument, useUpsertDelivery } from "../hooks/use-deliveries";
 import { deliveryFormSchema, type DeliveryFormValues } from "../schemas/delivery.schema";
 import { DeliveryApiError, documentBlockedMessages, type Delivery, type DeliveryErrorDetails } from "../types";
 import {
   buildDeliveryFormValues,
+  centsToAmount,
+  deliverySplitPreview,
   denominationBreakdownKey,
   documentReturnOptions,
   getCashCheck,
@@ -20,7 +23,9 @@ import {
   getDeliveryReadiness,
   isDeliveryClean,
   isDeliveryFormField,
+  toCents,
   toUpsertDeliveryInput,
+  type SplitError,
 } from "../utils";
 import { DeliveryActionBar } from "./delivery-action-bar";
 import { DeliveryAmountsHero } from "./delivery-amounts-hero";
@@ -28,6 +33,7 @@ import { DeliveryBlocksBanner } from "./delivery-blocks-banner";
 import { DeliveryCashBreakdown } from "./delivery-cash-breakdown";
 import { DeliveryImageCard } from "./delivery-image-card";
 import { DeliveryReadinessCard } from "./delivery-readiness-card";
+import { DeliveryReturnSplit, type SplitAmounts } from "./delivery-return-split";
 import { DeliverySectionHeader } from "./delivery-section-header";
 import { DocumentAmountGroup } from "./document-amount-group";
 
@@ -59,10 +65,11 @@ export function DeliveryForm({
 }: DeliveryFormProps) {
   const upsert = useUpsertDelivery();
   const generate = useGenerateDeliveryDocument();
-  const [defaultValues] = useState(() => buildDeliveryFormValues(delivery, userName));
+  const [defaultValues] = useState(() => buildDeliveryFormValues(delivery, userName, currentReturnAmount));
   const form = useForm<DeliveryFormValues>({ resolver: zodResolver(deliveryFormSchema), defaultValues });
   const [saveError, setSaveError] = useState<string | null>(null);
   const [mismatch, setMismatch] = useState<DeliveryErrorDetails | null>(null);
+  const [splitServerError, setSplitServerError] = useState<SplitError | null>(null);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
 
@@ -70,51 +77,111 @@ export function DeliveryForm({
   useResetOnHide(() => {
     setSaveError(null);
     setMismatch(null);
+    setSplitServerError(null);
     setGenerateError(null);
   });
 
-  const [deliveryDate, deliveredByName, receivedByName, watchedDenominations] = useWatch({
+  const [
+    deliveryDate,
+    deliveredByName,
+    receivedByName,
+    requestedCashAmount,
+    cashCommissionPercentage,
+    watchedDenominations,
+  ] = useWatch({
     control: form.control,
-    name: ["delivery_date", "delivered_by_name", "received_by_name", "denominations"],
+    name: [
+      "delivery_date",
+      "delivered_by_name",
+      "received_by_name",
+      "requested_cash_amount",
+      "cash_commission_percentage",
+      "denominations",
+    ],
   });
   const values: DeliveryFormValues = {
     delivery_date: deliveryDate ?? "",
     delivered_by_name: deliveredByName ?? "",
     received_by_name: receivedByName ?? "",
+    requested_cash_amount: requestedCashAmount ?? "",
+    cash_commission_percentage: cashCommissionPercentage ?? "",
     denominations: watchedDenominations ?? defaultValues.denominations,
   };
+  // Preview only: Laravel recalculates the split when saving.
+  const split = deliverySplitPreview({
+    returnAmount: currentReturnAmount,
+    requestedCashAmount: values.requested_cash_amount,
+    cashCommissionPercentage: values.cash_commission_percentage,
+  });
+  const documentAmountOptions = documentReturnOptions(centsToAmount(split.cashCents));
+  const documentAmount = documentAmountOptions.includes(documentReturnAmount)
+    ? documentReturnAmount
+    : documentAmountOptions[0];
 
   const hasImage = record.image !== null;
   const isSaving = form.formState.isSubmitting || upsert.isPending;
   const cash = getCashCheck({
-    officialAmount: currentReturnAmount,
-    documentAmount: documentReturnAmount,
+    split,
+    documentAmount,
     denominations: values.denominations,
   });
   const clean = isDeliveryClean(delivery, values);
+  // Once saved, the screen shows Laravel's amounts; the preview only covers unsaved edits.
+  const splitAmounts: SplitAmounts = clean && delivery !== null
+    ? {
+      transferAmount: delivery.transfer_amount,
+      cashCommission: delivery.cash_commission,
+      cashAmount: delivery.cash_amount,
+    }
+    : {
+      transferAmount: centsToAmount(Math.max(split.transferCents, 0)),
+      cashCommission: centsToAmount(split.commissionCents),
+      cashAmount: centsToAmount(split.cashCents),
+    };
   // A generated document only counts while nothing that feeds it has changed.
   const stateKey = [
     values.delivery_date,
     values.delivered_by_name,
     values.received_by_name,
+    values.requested_cash_amount,
+    values.cash_commission_percentage,
     denominationBreakdownKey(values.denominations),
-    documentReturnAmount,
+    documentAmount,
     String(customerWillGiveChange),
   ].join("~");
   const readiness = getDeliveryReadiness({
     hasImage,
+    split,
     cash,
     changeDeclared: customerWillGiveChange,
     clean,
     missingData: values.delivery_date.trim() === "" || values.delivered_by_name.trim() === "",
     generated: generatedKey === stateKey,
   });
-  const blocks = getDeliveryBlocks({ cash, hasImage, mismatch, errors: [saveError, generateError] });
+  const blocks = getDeliveryBlocks({ hasImage, mismatch, errors: [saveError, generateError] });
   const errors = form.formState.errors;
 
   function handleQuantityChange(index: number, quantity: string) {
     form.setValue(`denominations.${index}.quantity`, quantity, { shouldDirty: true });
     onCustomerWillGiveChangeChange(false);
+  }
+
+  function handleRequestedCashChange(amount: string) {
+    form.setValue("requested_cash_amount", amount, { shouldDirty: true });
+    setSplitServerError(null);
+    onCustomerWillGiveChangeChange(false);
+  }
+
+  function handlePercentageChange(percentage: string) {
+    form.setValue("cash_commission_percentage", percentage, { shouldDirty: true });
+    onCustomerWillGiveChangeChange(false);
+  }
+
+  function handleAllTransfer() {
+    handleRequestedCashChange("0.00");
+    values.denominations.forEach((_, index) => {
+      form.setValue(`denominations.${index}.quantity`, "0", { shouldDirty: true });
+    });
   }
 
   function handleDocumentAmountChange(amount: string) {
@@ -130,6 +197,16 @@ export function DeliveryForm({
 
     if (error.status === 409 && error.reason === "CASH_MISMATCH") {
       setMismatch(error.details);
+      return;
+    }
+
+    if (error.status === 409 && error.reason === "CASH_REQUEST_EXCEEDS_RETURN") {
+      // The return changed under the Editor: reload it and explain the rejection in «Forma de retorno».
+      setSplitServerError({
+        code: "CASH_REQUEST_EXCEEDS_RETURN",
+        text: `El efectivo supera el retorno oficial actual (${formatMoney(error.details.current_return_amount)}). Reduce el efectivo; el resto va por transferencia.`,
+      });
+      onInvalidRecordState();
       return;
     }
 
@@ -157,8 +234,11 @@ export function DeliveryForm({
   async function onSubmit(submitted: DeliveryFormValues) {
     setSaveError(null);
     setMismatch(null);
+    setSplitServerError(null);
     setGenerateError(null);
     form.clearErrors();
+
+    if (!split.valid) return;
 
     try {
       await upsert.mutateAsync({ recordId: record.id, input: toUpsertDeliveryInput(submitted) });
@@ -177,7 +257,7 @@ export function DeliveryForm({
         deliveryId: delivery.id,
         recordId: record.id,
         input: {
-          document_return_amount: documentReturnAmount,
+          document_return_amount: documentAmount,
           customer_will_give_change: customerWillGiveChange,
         },
       },
@@ -205,8 +285,9 @@ export function DeliveryForm({
           <div className="flex min-w-0 flex-col gap-6">
             <DeliveryAmountsHero
               cash={cash}
-              documentReturnAmount={documentReturnAmount}
+              cashAmount={splitAmounts.cashAmount}
               officialAmount={currentReturnAmount}
+              transferAmount={splitAmounts.transferAmount}
             />
 
             <section aria-labelledby="delivery-data-heading" className={cardSurface}>
@@ -258,31 +339,50 @@ export function DeliveryForm({
               </fieldset>
             </section>
 
+            <DeliveryReturnSplit
+              amounts={splitAmounts}
+              cashCommissionPercentage={values.cash_commission_percentage}
+              disabled={isSaving}
+              officialAmount={currentReturnAmount}
+              onAllTransfer={handleAllTransfer}
+              onPercentageChange={handlePercentageChange}
+              onRequestedCashChange={handleRequestedCashChange}
+              requestedCashAmount={values.requested_cash_amount}
+              serverError={splitServerError}
+              split={split}
+            />
+
             <section aria-labelledby={DOCUMENT_AMOUNT_HEADING_ID} className={cardSurface}>
               <DeliverySectionHeader
                 id={DOCUMENT_AMOUNT_HEADING_ID}
-                subtitle="Es el monto que imprime el recibo de Word."
+                subtitle="Es el monto en efectivo que imprime el recibo de Word."
                 title="Monto del documento"
               />
               <div className="p-4 md:px-6 md:pb-6">
                 <DocumentAmountGroup
                   disabled={isSaving}
                   labelledBy={DOCUMENT_AMOUNT_HEADING_ID}
+                  notApplicable={split.valid && !split.hasCash}
                   onChange={handleDocumentAmountChange}
-                  options={documentReturnOptions(currentReturnAmount)}
-                  value={documentReturnAmount}
+                  options={documentAmountOptions}
+                  value={documentAmount}
                 />
-                <p className="mt-3 text-xs/4 font-medium text-muted-foreground">
-                  Es un valor de esta solicitud: no se guarda y el retorno oficial no cambia.
-                </p>
+                {split.hasCash && (
+                  <p className="mt-3 text-xs/4 font-medium text-muted-foreground">
+                    Es un valor de esta solicitud: no se guarda y el retorno oficial no cambia.
+                  </p>
+                )}
               </div>
             </section>
 
             <DeliveryCashBreakdown
+              cash={cash}
+              cashToDeliverCents={toCents(splitAmounts.cashAmount)}
               customerWillGiveChange={customerWillGiveChange}
               denominations={values.denominations}
               disabled={isSaving}
-              excessCents={cash.excessCents}
+              documentAmount={documentAmount}
+              mode={split.hasCash ? "cash" : split.valid ? "transfer" : "invalid"}
               onCustomerWillGiveChangeChange={onCustomerWillGiveChangeChange}
               onQuantityChange={handleQuantityChange}
               quantityError={(index) => errors.denominations?.[index]?.quantity?.message}

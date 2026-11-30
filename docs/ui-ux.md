@@ -69,7 +69,7 @@ This is the main operational screen.
 ```text
 Records                                  + New record
 
-Search company, affiliation, branch...
+Search company, affiliation, bank...
 
 Company    Year    Month    Week    Status    Source
 [All]      [2026]   [Sep]    [38]    [All]     [All]
@@ -247,18 +247,19 @@ If cash exceeds the selected document amount by more than $1.00:
 
 The cash table represents gross cash. The document prints the selected document amount and the calculated customer change, when applicable. The selection and declaration are sent only when generating Word; the official return remains the persisted preparation amount.
 
-### Implemented layout (SPEC 22)
+### Implemented layout (SPEC 22, 28)
 
 The screen follows the `DeliveryPrepare` template, with one component for new, stale, and read-only states:
 
 - Header with «Registro», the title «Preparar entrega» (or «Preparar nueva entrega» when stale), status, source, and period.
-- Amounts hero («Retorno oficial», «Documento», «Efectivo») with a status strip: «Coincide con el monto del documento», «Excede por … · requiere declarar cambio», or «Faltan … frente al monto del documento».
+- Amounts hero («Retorno oficial», «Transferencia», «Efectivo a entregar», SPEC 28) with a status strip: «Coincide con el monto del documento», «Excede por … · requiere declarar cambio», «Faltan … en efectivo», or «Todo el retorno va por transferencia».
 - «Datos de la entrega», with «Entrega» prefilled from the signed-in user's name when there is no saved delivery.
-- «Monto del documento» as a radio group, and «Desglose de efectivo» in «Billetes» and «Monedas» with `−` / input / `+`.
+- «Forma de retorno» (SPEC 28): presets «Todo por transferencia» / «Todo en efectivo», the linked fields «Por transferencia» and «En efectivo, lo que pide el cliente», «Comisión extra por efectivo» (%, `0.80` for a new delivery, hidden when everything goes by transfer), a proportion bar, and the ledger down to «Efectivo a entregar».
+- «Monto del documento» as a radio group derived from the cash to deliver («No aplica» without cash), and «Desglose de efectivo» with a sticky «Debes entregar / Llevas / Faltan» guide, in «Billetes» and «Monedas» with `−` / input / `+`.
 - «Documento asociado» and a «Para generar el recibo» checklist in the side column.
-- A single action bar: status text, «Cancelar», «Guardar entrega» / «Actualizar entrega», and «Generar recibo (Word)». It replaces the separate «Documento Word» section.
+- A single action bar: status text, «Cancelar», «Guardar entrega» / «Actualizar entrega», and «Generar recibo (Word)» («Exportar» on mobile). It replaces the separate «Documento Word» section.
 
-Viewers, and editors on a record that is not `CONFIRMED`, see the same layout read-only, without inputs, the document amount, the checklist, or the action bar.
+Viewers, and editors on a record that is not `CONFIRMED`, see the same layout read-only, without inputs, the document amount, the checklist, or the action bar. They see the stored split in a read-only «Forma de retorno».
 
 ## 9. Record Image
 

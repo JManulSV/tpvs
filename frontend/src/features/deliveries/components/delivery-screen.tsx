@@ -14,12 +14,7 @@ import { getRecordPeriodLine } from "@/features/records/utils/detail";
 import type { RecordListItem } from "@/features/records/types";
 import { useDelivery } from "../hooks/use-deliveries";
 import type { Delivery } from "../types";
-import {
-  centsToAmount,
-  documentReturnOptions,
-  getDeliveryHeading,
-  toCents,
-} from "../utils";
+import { centsToAmount, getDeliveryHeading, toCents } from "../utils";
 import { DeliveryForm } from "./delivery-form";
 import { DeliveryReadOnly } from "./delivery-read-only";
 
@@ -37,18 +32,12 @@ export function DeliveryScreen({
   const deliveryQuery = useDelivery(recordId);
   const record = recordQuery.data;
   const delivery = deliveryQuery.data ?? null;
-  const [selectedDocumentReturnAmount, setSelectedDocumentReturnAmount] = useState<string | null>(null);
+  // The form falls back to the first option derived from the cash to deliver.
+  const [selectedDocumentReturnAmount, setSelectedDocumentReturnAmount] = useState<string>("");
   const [customerWillGiveChange, setCustomerWillGiveChange] = useState(false);
-  const currentReturnAmount = record
-    ? record.return_total
-      ?? centsToAmount(record.details.reduce((total, detail) => total + toCents(detail.return_amount), 0))
-    : "0.00";
+  // The official return is calculated and stored by Laravel on the record (SPEC 27).
+  const currentReturnAmount = record?.return_total ?? "0.00";
 
-  const documentAmountOptions = documentReturnOptions(currentReturnAmount);
-  const documentReturnAmount = selectedDocumentReturnAmount !== null
-    && documentAmountOptions.includes(selectedDocumentReturnAmount)
-    ? selectedDocumentReturnAmount
-    : documentAmountOptions[0];
 
   if (recordQuery.isPending) {
     return <DeliverySkeleton label="Cargando registro…" />;
@@ -119,7 +108,7 @@ export function DeliveryScreen({
           currentReturnAmount={currentReturnAmount}
           customerWillGiveChange={customerWillGiveChange}
           delivery={delivery}
-          documentReturnAmount={documentReturnAmount}
+          documentReturnAmount={selectedDocumentReturnAmount}
           onCustomerWillGiveChangeChange={setCustomerWillGiveChange}
           onDocumentReturnAmountChange={setSelectedDocumentReturnAmount}
           onInvalidRecordState={handleInvalidRecordState}
@@ -177,7 +166,11 @@ function StaleDeliveryBanner({ delivery }: { delivery: Delivery }) {
             <dd className="text-sm/5 font-bold tabular-nums">{formatMoney(delivery.prepared_return_amount)}</dd>
           </div>
         </dl>
-        <span>Ajusta el efectivo al retorno actual y guarda: se actualiza la misma entrega.</span>
+        <span>
+          El efectivo solicitado se mantiene en {formatMoney(delivery.requested_cash_amount)} y la transferencia pasa
+          a {formatMoney(centsToAmount(toCents(delivery.current_return_amount) - toCents(delivery.requested_cash_amount)))}.
+          Revisa el reparto y guarda: se actualiza la misma entrega.
+        </span>
       </div>
     </div>
   );

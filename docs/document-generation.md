@@ -49,19 +49,19 @@ The `TOTAL` row equals the `totals` returned by `GET /api/reports` for the same 
 
 One row per included `Record`:
 
-| ID registro | Empresa | Año | Semana | Inicio | Fin | Movimientos | Ingreso | Comisión | Retorno | Fecha de entrega |
-| --- | --- | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| ID registro | Empresa | Año | Semana | Inicio | Fin | Movimientos | Ingreso | % Comisión | Comisión | Retorno | Fecha de entrega |
+| --- | --- | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 
-`Fecha de entrega` comes from `Delivery.delivery_date` and is empty when no Delivery exists. There is no status column because every row is `CONFIRMED`. Affiliation and branch belong to movements and appear only in `Detalles`.
+`% Comisión` is the Record's global percentage (number format `0.00`). `Comisión` and `Retorno` are `records.commission` and `records.return_amount`, calculated once over the Record's income (SPEC 27). `Fecha de entrega` comes from `Delivery.delivery_date` and is empty when no Delivery exists. There is no status column because every row is `CONFIRMED`. Affiliation and bank belong to movements and appear only in `Detalles`.
 
 #### 3. `Detalles`
 
 One row per movement of the included records:
 
-| ID registro | Orden | Afiliación | Sucursal | Ingreso | % Comisión | Comisión | Retorno |
-| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| ID registro | Orden | Afiliación | Banco | Ingreso |
+| --- | ---: | --- | --- | ---: |
 
-`% Comisión` is empty when the commission was captured as a fixed amount.
+Movements carry no commission or return since SPEC 27: those belong to the Record and appear in `Registros`.
 
 #### 4. `Efectivo`
 
@@ -79,10 +79,10 @@ Official MVP denominations: `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, 
 Backend validation when saving the Delivery preparation:
 
 ```text
-Σ(denomination × quantity) >= current Record return total - $1.00
+Σ(denomination × quantity) >= Delivery.cash_amount - $1.00
 ```
 
-Any excess is accepted at preparation time. The exact reconciliation and customer-change declaration are validated against the selected document amount during Word generation.
+`cash_amount` is the cash to deliver after the SPEC 28 split (requested cash minus its extra commission). With `cash_amount = 0.00` the breakdown must be empty. The Excel `Importe preparado` column still shows `prepared_return_amount`; reports do not reflect the transfer or the extra commission. Any excess is accepted at preparation time. The exact reconciliation and customer-change declaration are validated against the selected document amount during Word generation.
 
 There is no AI extraction sheet.
 
@@ -116,7 +116,7 @@ Delivery information and names are read from the persisted `Delivery`. The reque
 }
 ```
 
-`document_return_amount` must be one of the three options derived from the current official Record return: the same whole-peso amount ending in `.00`, the same whole-peso amount ending in `.50`, or the next whole-peso amount ending in `.00`. For an official return of `$1,298.57`, the options are `$1,298.00`, `$1,298.50`, and `$1,299.00`.
+`document_return_amount` must be one of the three options derived from the Delivery's `cash_amount` (SPEC 28); with `cash_amount = 0.00` it must be `0.00`. The options are: the same whole-peso amount ending in `.00`, the same whole-peso amount ending in `.50`, or the next whole-peso amount ending in `.00`. For a `cash_amount` of `$1,298.57`, the options are `$1,298.00`, `$1,298.50`, and `$1,299.00`.
 
 ### Delivery and Record Requirements
 
@@ -157,15 +157,16 @@ The document includes:
 - fixed location text: `GUADALAJARA JALISCO`;
 - delivering person's name;
 - receiving person's name, when provided;
-- selected document amount;
-- selected document amount in words;
-- gross cash total;
+- the amount received: `transfer_amount` plus the selected document amount (SPEC 28);
+- that amount in words;
+- the split table `TIPO | COMISIÓN | RETORNO` (SPEC 28);
+- gross cash total and selected document amount, only when there is cash;
 - calculated customer change when the excess exceeds `$1.00` and was declared;
 - week start date;
 - week end date;
 - year;
 - original received image;
-- Delivery cash breakdown table;
+- Delivery cash breakdown table, only when there is cash;
 - editor signature;
 - receiver signature.
 
@@ -212,6 +213,14 @@ The table contains:
     Mismos que se entregan de la siguiente manera:
 
 
+           +----------------+--------------------+--------------+
+           |      TIPO      |      COMISIÓN      |   RETORNO    |
+           +----------------+--------------------+--------------+
+           | Transferencia  |              $0.00 |        $0.00 |
+           | Efectivo       |     0.00% · $0.00  |      $920.00 |
+           +----------------+--------------------+--------------+
+
+
            +--------------------+------------+----------------+
            |    DENOMINACION    |  CANTIDAD  |     TOTAL      |
            +--------------------+------------+----------------+
@@ -245,14 +254,17 @@ The table contains:
 | Heading | `Delivery.delivery_date` and the fixed text `GUADALAJARA, JALISCO.` | Spanish weekday and month, uppercase with accents: `MIÉRCOLES 08 DE JULIO DE 2026` |
 | `C. {name}` | `Delivery.delivered_by_name` | Uppercase |
 | Official return used for staleness | Current Record return total (equal to `prepared_return_amount`) | Persisted and not adjusted |
-| Document amount | Valid `document_return_amount` selected by Editor | `$1,298.50` |
-| Amount in words | `MoneyToWordsService` applied to `document_return_amount` | `MIL DOSCIENTOS NOVENTA Y OCHO PESOS 50/100 M.N.`, in parentheses |
+| Amount received | `transfer_amount` + valid `document_return_amount` selected by the Editor (SPEC 28) | Transfer `$100.00` + document `$90.00` = `$190.00`; all transfer: `$200.00` |
+| Amount in words | `MoneyToWordsService` applied to that sum | `CIENTO NOVENTA PESOS 00/100 M.N.`, in parentheses |
 | Concept | Fixed text | `uso de la terminal bancaria` |
 | Week | `Record.week_start_date`, `week_end_date`, `year` | `07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026`; when start and end years differ: `29 DE DICIEMBRE DE 2025 AL 04 DE ENERO DE 2026` |
 | Image | The Record's `Image` | Centered and scaled proportionally to the usable page width; WebP is converted to a temporary PNG |
-| Table | All 11 official denominations, highest first | Denomination without `$` (`1000` … `0.5`); integer quantity, `0` when absent; row total `$0.00` |
-| Totals below the table | Gross denomination sum and selected document amount; customer change line when applicable | `$150.00` gross, `$120.00` document amount, `Cambio que dará el cliente: $30.00` |
+| Split table (SPEC 28) | After «Mismos que se entregan de la siguiente manera:», always two rows | `Transferencia` · `$0.00` · `transfer_amount`; `Efectivo` · `{cash_commission_percentage}% · {cash_commission}` · `cash_amount`. «COMISIÓN» shows only the extra commission; the base commission is already in the official return |
+| Table | Only when `cash_amount > 0`. All 11 official denominations, highest first | Denomination without `$` (`1000` … `0.5`); integer quantity, `0` when absent; row total `$0.00` |
+| Totals below the table | Only when `cash_amount > 0`. Gross denomination sum and selected document amount; customer change line when applicable | `$150.00` gross, `$120.00` document amount, `Cambio que dará el cliente: $30.00` |
 | Signatures | `ENTREGA` / `RECIBE` with a signature line | `delivered_by_name` under ENTREGA; `received_by_name` or blank under RECIBE |
+
+With `cash_amount = 0.00` (everything by transfer) the denomination table and the «Efectivo bruto», «Importe de entrega», and «Cambio que dará el cliente» lines are omitted; the split table remains.
 
 The document does not print the original official return separately. That amount remains in the database and is used to detect a stale Delivery. The table total is always gross cash; customer change is shown as a separate calculated line only when gross cash exceeds the selected document amount by more than `$1.00` and the Editor declared it. The selected document amount and gross cash should be labeled distinctly in the document rather than shown as two unlabeled totals.
 
@@ -284,7 +296,7 @@ The backend generates it through a deterministic service:
 
 AI is not used to convert money into words.
 
-The format is `{INTEGER IN WORDS} PESOS {CC}/100 M.N.` in uppercase Spanish with accents, using integer-cent arithmetic on `document_return_amount`. Examples: `UN PESO 00/100 M.N.`, `CERO PESOS 00/100 M.N.`, `MIL PESOS 00/100 M.N.`, `VEINTIÚN PESOS 00/100 M.N.`, `UN MILLÓN DE PESOS 00/100 M.N.`. The supported range is `0.00` to `9,999,999,999.99`.
+The format is `{INTEGER IN WORDS} PESOS {CC}/100 M.N.` in uppercase Spanish with accents, using integer-cent arithmetic on `transfer_amount + document_return_amount`. Examples: `UN PESO 00/100 M.N.`, `CERO PESOS 00/100 M.N.`, `MIL PESOS 00/100 M.N.`, `VEINTIÚN PESOS 00/100 M.N.`, `UN MILLÓN DE PESOS 00/100 M.N.`. The supported range is `0.00` to `9,999,999,999.99`.
 
 ### History
 

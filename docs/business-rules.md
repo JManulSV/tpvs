@@ -50,31 +50,29 @@ Every modification must include a reason and must be written to `History`.
 
 ## 5. Financial Validation Rules
 
-For each `RecordDetail`:
+The commission is one percentage for the whole `Record` (SPEC 27), calculated once over the total income and never per movement:
 
-- Expected commission is derived from `income × commission_percentage / 100` when percentage is available.
-- Expected return is `income - commission`.
-- The backend compares the persisted values with the expected values.
+- Income total = `SUM(record_details.income)`.
+- Commission = income total × `commission_percentage` / 100, rounded once to two decimals with `ROUND_HALF_UP`.
+- Return = income total − commission.
 
-### Recommended Handling for `commission_percentage`
+Example from `test-images/nuevo-formato.png`: `236741.30 × 6.50 / 100 = 15388.1845 → 15388.18`; return `221353.12`. Rounding per movement can differ by a few cents from the printed total, so it is not used: three movements of `100.10` at `6.50%` give `19.52`, not `3 × 6.51 = 19.53`.
 
-Use:
-- type: `DECIMAL(5,2)`
-- nullable: yes
-- business meaning: percentage points
-- example: `5.00` means 5 percent
+`RecordFinancials` is the only implementation of this rule. `CreateManualRecord`, `UpdateRecord`, and `RecordExtractionService` store `commission` and `return_amount` on the `Record` in the same transaction as the movements.
 
-Reason:
-- It keeps the field flexible because the source image may not always contain a percentage.
-- It preserves the field in the model without making it a hard operational dependency.
+### `commission_percentage`
+
+- type: `DECIMAL(5,2)` on `records`, from `0` to `100` with at most two decimals; `5.00` means 5 percent.
+- Required for MANUAL creation, replacement, and confirmation. It may be null only on a provisional IMAGE record whose percentage was not read; the commission and return then stay null too.
+- Only percentage commission exists. There is no fixed or mixed commission, and the printed commission is never used as a fallback.
+
+### Limits
+
+- The total income of a Record may not exceed `9999999999.99`, the largest value that `records.commission` and `records.return_amount` (`decimal(12,2)`) can hold. MANUAL capture and replacement return `422` on `details`. An IMAGE extraction adds `RECORD_TOTAL_OUT_OF_RANGE` and leaves the commission and return null.
 
 ### Validation Result
 
-A detail is valid only when:
-- `commission` matches the expected value within the defined decimal precision; and
-- `return_amount` matches `income - commission` within the defined decimal precision.
-
-If any comparison fails, the record must move to `NEEDS_REVIEW`.
+A record is valid for confirmation only when it has a percentage, every movement has affiliation, bank, and income, and the stored `commission` and `return_amount` equal a fresh `RecordFinancials` calculation. Otherwise confirmation returns `409 RECORD_CONFIRMATION_BLOCKED` with `details.reason=BUSINESS_VALIDATION_FAILED` and the record stays in `NEEDS_REVIEW`.
 
 ## 6. Report Inclusion Rule
 
@@ -158,7 +156,7 @@ It does not require:
 
 Manual capture keeps the office working when the image is unreadable, the supplier sent no image, the AI provider is unavailable, or an extraordinary case occurs. It uses the same `Record` model; there is no separate entity.
 
-MANUAL creation requires the company and all period fields (they may be null only on provisional IMAGE records). Each movement requires its own `affiliation`, `branch`, `income`, and exactly one commission input (`commission_percentage` or fixed `commission`); its positive `order` comes from its position in the submitted array. MANUAL capture never accepts missing movement values.
+MANUAL creation requires the company, all period fields, and the global `commission_percentage` (these may be null only on provisional IMAGE records). Each movement requires its own `affiliation`, `bank`, and `income`; its positive `order` comes from its position in the submitted array. MANUAL capture never accepts missing movement values.
 
 A valid manual record is confirmed when the Editor saves it, because the Editor enters and reviews the data in the same workflow. The creation transaction records a single `record_created` event with `new_value=CONFIRMED` in `History`, replacing the former creation `status` event. The audited `CONFIRMED -> NEEDS_REVIEW -> CONFIRMED` editing workflow is available through the record replacement endpoint.
 
@@ -170,19 +168,26 @@ Both sources use the same financial business validation rules. Image-derived rec
 
 - A Delivery can only be prepared for a `CONFIRMED` Record.
 - There is at most one Delivery row per Record in the MVP. Preparing again updates that row; delivery versions are not stored.
-- The official return total is calculated from the Record's details. The backend derives `prepared_return_amount` from that current total on every successful preparation; clients cannot set it.
+- The official return is `Record.return_amount`, calculated once by Laravel over the total income (SPEC 27). The backend derives `prepared_return_amount` from that current value on every successful preparation; clients cannot set it.
 - `prepared_return_amount` stores the amount the cash preparation was checked against. Compare it with the current Record return total to detect stale preparation.
 - Updating a stale preparation updates this same Delivery row; no delivery versions or delivery status enum are added in the MVP.
 - Cash denominations belong to Delivery, not directly to Record.
-- At preparation save, the gross denomination sum may be up to `$1.00` below the current Record return total or any amount above it. A larger shortfall blocks the save. Comparisons use integer cents.
+- **Transfer and cash split (SPEC 28).** The Editor splits the official return between a bank transfer and cash. The stored input is `requested_cash_amount`, the cash the customer asks for: at least `0.00` and at most the current official return, otherwise the save is blocked with `CASH_REQUEST_EXCEEDS_RETURN`. The Editor also enters `cash_commission_percentage`, an extra commission between `0` and `100` that applies only to the cash; there is no default per company or Record. Laravel calculates, with `Money` in integer cents and half-up rounding to the cent:
+  - `transfer_amount = prepared_return_amount − requested_cash_amount` (derived, not stored);
+  - `cash_commission = requested_cash_amount × cash_commission_percentage`;
+  - `cash_amount = requested_cash_amount − cash_commission`, the cash to deliver.
+  The transfer carries only the base commission already included in the official return. Clients never send the derived amounts. Example: return `200.00`, cash `100.00` at `10`% → transfer `100.00`, commission `10.00`, cash to deliver `90.00`.
+- At preparation save, the gross denomination sum may be up to `$1.00` below `cash_amount` or any amount above it. A larger shortfall blocks the save with `CASH_MISMATCH`. Comparisons use integer cents.
 - Only denomination rows with `quantity > 0` are stored. Zero-quantity rows are ignored.
-- An empty denomination breakdown is valid only when the current Record return total is `0.00`; the save-time `$1.00` shortfall allowance does not remove this existing constraint.
+- An empty denomination breakdown is valid only when `cash_amount` is `0.00`; the save-time `$1.00` shortfall allowance does not remove this constraint. With `cash_amount = 0.00` the breakdown must be empty: cash the Word would not show is rejected.
 - The official MVP denominations are `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, and `0.50`.
 - `prepared_return_amount` always remains the current official Record return total; denomination excess is gross cash and does not change the official Record or return.
-- Word generation uses one of three ephemeral document amounts derived from the current official return: the same whole-peso amount ending in `.00`, the same whole-peso amount ending in `.50`, or the next whole peso ending in `.00`. For example, `$1,298.57` offers `$1,298.00`, `$1,298.50`, and `$1,299.00`.
+- Word generation uses one of three ephemeral document amounts derived from `cash_amount`: the same whole-peso amount ending in `.00`, the same whole-peso amount ending in `.50`, or the next whole peso ending in `.00`. For example, `$1,298.57` offers `$1,298.00`, `$1,298.50`, and `$1,299.00`. With `cash_amount = 0.00` the only document amount is `0.00` and there is no customer change.
 - For Word reconciliation, compare gross cash with the selected document amount. A difference from `$1.00` below through `$1.00` above is accepted without a change line. A shortfall greater than `$1.00` blocks generation with `CASH_MISMATCH`.
 - A gross excess greater than `$1.00` requires the Editor to declare that the customer will give change; otherwise generation is blocked with `CHANGE_REQUIRED`. Laravel calculates change as gross cash minus the selected document amount. Excesses of `$1.00` or less do not print a change line.
-- The selected document amount and customer-change declaration are request-time values only. They are not persisted or audited. The Word amount and amount in words use the selected document amount; the denomination table continues to show gross cash.
+- The selected document amount and customer-change declaration are request-time values only. They are not persisted or audited. The Word amount and amount in words use `transfer_amount` plus the selected document amount; the denomination table continues to show gross cash.
+- A stale Delivery keeps its `requested_cash_amount` when prepared again; the transfer becomes the current return minus that cash.
+- The transfer and the extra commission do not reach reports, Excel, or the dashboard; those keep using `Record.return_amount`.
 - Preparing or updating a Delivery does not change the Record status, fields, or movements.
 - Delivery preparation changes are audited in `History` with `delivery_id`, the authenticated user, canonical previous/new values, and the fixed reasons `Preparación de entrega creada` or `Preparación de entrega actualizada`.
 - Word generation additionally requires the Record's associated Image.
@@ -221,8 +226,9 @@ Both sources use the same financial business validation rules. Image-derived rec
 
 - Dates use `Y-m-d`; amounts and percentages use decimal text with two decimals (for example `100.00`).
 - `year`, `week`, and detail `order` use integer text. `status` and `source` use the enum value. A company change uses the company name, not its id.
-- Detail fields use `details[N].campo`, where `N` is 1-based and matches the movement's `order`. Adding or removing a movement writes null to values or values to null.
+- Detail fields use `details[N].campo` (`affiliation`, `bank`, `income`, `order`), where `N` is 1-based and matches the movement's `order`. Adding or removing a movement writes null to values or values to null.
+- `commission_percentage` is a Record field. The Record's `commission` and `return_amount` are derived and write no events of their own; the change is recorded through the percentage or income that caused it.
 - `record_detail_id` remains null because replacement recreates detail rows.
-- `delivery_id` is set for delivery-preparation events. Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Denomination values store the quantity as integer text.
+- `delivery_id` is set for delivery-preparation events. Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Denomination values store the quantity as integer text. The derived `transfer_amount`, `cash_commission`, and `cash_amount` write no events (SPEC 28).
 - Values are canonicalized before comparison, so changes in formatting alone do not create events.
 - AI transitions, retries, and internal pipeline changes are not written to `History`; `AIProcessing` remains their technical evidence.
