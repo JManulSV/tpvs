@@ -1,6 +1,6 @@
 # SPEC 29 — Ajustes al recibo de Word y monto del documento como meta del desglose
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 12, SPEC 14, SPEC 28
 > **Date:** 2026-11-30
 > **Objective:** Hacer más compacto el recibo de Word (imagen más chica, firmas fijas al fondo de la hoja y «Total» en lugar de «Efectivo bruto») y que la guía del desglose de efectivo en pantalla use el monto del documento como lo que se entrega.
@@ -103,20 +103,20 @@ Pantalla de entrega, solo con efectivo (`split.hasCash`):
 
 ## Acceptance criteria
 
-- [ ] Una imagen de `2000×1000` px se inserta escalada a `300×150` pt. Una de `1000×2000` px, a `80×160` pt. Una de `200×100` px conserva su tamaño.
-- [ ] En el recibo con efectivo y en el de todo por transferencia, `ENTREGA`, `RECIBE`, las líneas de firma y los nombres están en el pie de página y no en el cuerpo.
-- [ ] Los márgenes izquierdo, derecho y superior siguen en `1134` twips. El margen inferior reserva el espacio del pie y el cuerpo no se encima con las firmas.
-- [ ] Al abrir los tres `.docx` del checkpoint (todo en efectivo con cambio declarado, mixto y todo por transferencia), cada uno ocupa una hoja Carta y las firmas están en la misma posición al fondo.
-- [ ] El recibo con efectivo dice `Total: $X` con la suma del desglose y no contiene `Efectivo bruto`. «Importe de entrega» y «Cambio que dará el cliente» no cambian.
-- [ ] El recibo de todo por transferencia no tiene la línea «Total», igual que hoy no tiene «Efectivo bruto».
-- [ ] Con `cash_amount = 93.55` y monto del documento `94.00`, la guía muestra «Debes entregar $94.00». Con `93.00`, muestra `$93.00`.
-- [ ] Con monto del documento `94.00` y desglose de `92.50`, el aviso dice «Faltan $1.50 en efectivo para cubrir $94.00».
-- [ ] Con `cash_amount = 93.55`, monto del documento `93.00` y desglose de `92.20`, la pantalla avisa del faltante contra `cash_amount` y no permite guardar, igual que el `PUT`.
-- [ ] Sin efectivo, con reparto inválido y en solo lectura, la pantalla se ve igual que antes.
-- [ ] La base de datos, los modelos y el contrato HTTP no cambian (sin migraciones ni cambios en `docs/backend/api-contract.md`).
-- [ ] La suite backend pasa con `make test` y `pint` no reporta cambios en los archivos tocados.
-- [ ] `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] `docs/frontend/verification-log.md` registra el checkpoint y los tres `.docx`.
+- [x] Una imagen de `2000×1000` px se inserta escalada a `300×150` pt. Una de `1000×2000` px, a `80×160` pt. Una de `200×100` px conserva su tamaño.
+- [x] En el recibo con efectivo y en el de todo por transferencia, `ENTREGA`, `RECIBE`, las líneas de firma y los nombres están en el pie de página y no en el cuerpo.
+- [x] Los márgenes izquierdo, derecho y superior siguen en `1134` twips. El margen inferior reserva el espacio del pie y el cuerpo no se encima con las firmas.
+- [x] Al abrir los tres `.docx` del checkpoint (todo en efectivo con cambio declarado, mixto y todo por transferencia), cada uno ocupa una hoja Carta y las firmas están en la misma posición al fondo.
+- [x] El recibo con efectivo dice `Total: $X` con la suma del desglose y no contiene `Efectivo bruto`. «Importe de entrega» y «Cambio que dará el cliente» no cambian.
+- [x] El recibo de todo por transferencia no tiene la línea «Total», igual que hoy no tiene «Efectivo bruto».
+- [x] Con `cash_amount = 93.55` y monto del documento `94.00`, la guía muestra «Debes entregar $94.00». Con `93.00`, muestra `$93.00`.
+- [x] Con monto del documento `94.00` y desglose de `92.50`, el aviso dice «Faltan $1.50 en efectivo para cubrir $94.00».
+- [x] Con `cash_amount = 93.55`, monto del documento `93.00` y desglose de `92.20`, la pantalla avisa del faltante contra `cash_amount` y no permite guardar, igual que el `PUT`.
+- [x] Sin efectivo, con reparto inválido y en solo lectura, la pantalla se ve igual que antes.
+- [x] La base de datos, los modelos y el contrato HTTP no cambian (sin migraciones ni cambios en `docs/backend/api-contract.md`).
+- [x] La suite backend pasa con `make test` y `pint` no reporta cambios en los archivos tocados.
+- [x] `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] `docs/frontend/verification-log.md` registra el checkpoint y los tres `.docx`.
 
 ## Decisions
 
