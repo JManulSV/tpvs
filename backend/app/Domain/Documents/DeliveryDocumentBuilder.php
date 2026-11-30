@@ -111,7 +111,8 @@ class DeliveryDocumentBuilder
             'pageSizeW' => 12240,
             'pageSizeH' => 15840,
             'marginTop' => 1134,
-            'marginBottom' => 1134,
+            'marginBottom' => 2835,
+            'footerHeight' => 1134,
             'marginLeft' => 1134,
             'marginRight' => 1134,
         ]);
@@ -249,9 +250,9 @@ class DeliveryDocumentBuilder
 
     private function addSignatures(Section $section, Delivery $delivery): void
     {
-        $section->addTextBreak(2);
+        $footer = $section->addFooter();
 
-        $table = $section->addTable(['alignment' => Jc::CENTER]);
+        $table = $footer->addTable(['alignment' => Jc::CENTER]);
 
         $table->addRow();
         $table->addCell(4500)->addText('ENTREGA', ['bold' => true], ['alignment' => Jc::CENTER]);
