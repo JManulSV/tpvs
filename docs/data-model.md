@@ -193,6 +193,10 @@ Represents the single editable delivery preparation associated with a confirmed 
 | delivered_by_name | string | Yes | Person who delivers the cash |
 | received_by_name | string | No | Person who receives the cash |
 | prepared_return_amount | decimal(12,2) | Yes | Return amount derived from the current Record total when the preparation was saved; used to detect stale preparation |
+| requested_cash_amount | decimal(12,2) | Yes | Cash the customer asks for (SPEC 28), entered by the Editor; `CHECK 0 <= x <= prepared_return_amount`. The rest of the official return goes by transfer |
+| cash_commission_percentage | decimal(5,2) | Yes | Extra commission applied only to the cash (SPEC 28), entered by the Editor per Delivery; `CHECK 0 <= x <= 100` |
+| cash_commission | decimal(12,2) | Yes | Derived: `requested_cash_amount × cash_commission_percentage`, half-up to the cent; `CHECK >= 0` |
+| cash_amount | decimal(12,2) | Yes | Derived: `requested_cash_amount − cash_commission`, the cash to deliver; `CHECK >= 0` |
 | created_at | datetime | Yes | Audit timestamp |
 | updated_at | datetime | Yes | Audit timestamp |
 
@@ -206,7 +210,8 @@ Important rules:
 - The current Record return total is calculated from its details and is not duplicated as the source of truth.
 - The backend derives `prepared_return_amount` from the current Record return total on every successful create or update; clients cannot set it.
 - `prepared_return_amount` stores the amount the cash preparation was checked against. Compare it with the current Record return total to detect stale preparation.
-- At save time, gross denominations may total up to `$1.00` below the official return or any amount above it; a larger shortfall blocks preparation. The empty-breakdown rule for a zero return remains in effect.
+- `transfer_amount` is not a column: it is `prepared_return_amount − requested_cash_amount`, derived by `App\Domain\Deliveries\DeliverySplit` on read. `cash_commission` and `cash_amount` are stored and recalculated by Laravel on every save; clients never send them (SPEC 28).
+- At save time, gross denominations may total up to `$1.00` below `cash_amount` or any amount above it; a larger shortfall blocks preparation. The breakdown must be empty exactly when `cash_amount` is `0.00`.
 - `prepared_return_amount` remains the official Record return and is not changed to the gross denomination sum or the later document adjustment.
 - Updating a stale preparation updates this same Delivery row; no delivery versions or delivery status enum are added in the MVP.
 - Preparing or updating a Delivery does not change the Record status, fields, or movements.
@@ -257,7 +262,7 @@ Value conventions:
 - Company changes store the company name, not its id.
 - Detail fields use `details[N].campo` (`affiliation`, `bank`, `income`, `order`), with `N` 1-based and equal to the movement `order`. Added details produce null-to-values rows; removed details produce values-to-null rows.
 - `commission_percentage` is audited as a Record field. The derived `commission` and `return_amount` write no events (SPEC 27).
-- Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals; the stored value is the integer quantity.
+- Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals; the stored value is the integer quantity. The derived `cash_commission` and `cash_amount` write no events (SPEC 28).
 - Delivery creation writes one row per persisted field with a null previous value. Delivery updates write only changed fields; an identical update writes no History.
 - Values are canonicalized before comparison, so formatting-only differences do not create events.
 - AI transitions and retries are not written to `History`; `AIProcessing` remains their technical evidence.
@@ -283,8 +288,8 @@ Important rules:
 - Only rows with `quantity > 0` are stored; zero-quantity input rows are ignored.
 - `UNIQUE(delivery_id, value)` must be enforced.
 - Database constraints reject non-positive quantities and denominations outside the official MVP list.
-- At save time, `SUM(value × quantity)` may be up to `$1.00` below the current `Record.return_amount` or any amount above it, compared in integer cents.
-- An empty breakdown is valid only when the current Record return total is `0.00`.
+- At save time, `SUM(value × quantity)` may be up to `$1.00` below the Delivery's `cash_amount` or any amount above it, compared in integer cents.
+- An empty breakdown is valid only when `cash_amount` is `0.00`, and a non-empty one is rejected in that case (SPEC 28).
 - The request-time document adjustment and customer-change declaration are not fields of `Delivery` or `DeliveryCashDenomination` and are not persisted.
 - The official MVP denominations are `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, and `0.50`.
 

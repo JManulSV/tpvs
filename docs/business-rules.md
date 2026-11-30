@@ -172,15 +172,22 @@ Both sources use the same financial business validation rules. Image-derived rec
 - `prepared_return_amount` stores the amount the cash preparation was checked against. Compare it with the current Record return total to detect stale preparation.
 - Updating a stale preparation updates this same Delivery row; no delivery versions or delivery status enum are added in the MVP.
 - Cash denominations belong to Delivery, not directly to Record.
-- At preparation save, the gross denomination sum may be up to `$1.00` below the current Record return total or any amount above it. A larger shortfall blocks the save. Comparisons use integer cents.
+- **Transfer and cash split (SPEC 28).** The Editor splits the official return between a bank transfer and cash. The stored input is `requested_cash_amount`, the cash the customer asks for: at least `0.00` and at most the current official return, otherwise the save is blocked with `CASH_REQUEST_EXCEEDS_RETURN`. The Editor also enters `cash_commission_percentage`, an extra commission between `0` and `100` that applies only to the cash; there is no default per company or Record. Laravel calculates, with `Money` in integer cents and half-up rounding to the cent:
+  - `transfer_amount = prepared_return_amount − requested_cash_amount` (derived, not stored);
+  - `cash_commission = requested_cash_amount × cash_commission_percentage`;
+  - `cash_amount = requested_cash_amount − cash_commission`, the cash to deliver.
+  The transfer carries only the base commission already included in the official return. Clients never send the derived amounts. Example: return `200.00`, cash `100.00` at `10`% → transfer `100.00`, commission `10.00`, cash to deliver `90.00`.
+- At preparation save, the gross denomination sum may be up to `$1.00` below `cash_amount` or any amount above it. A larger shortfall blocks the save with `CASH_MISMATCH`. Comparisons use integer cents.
 - Only denomination rows with `quantity > 0` are stored. Zero-quantity rows are ignored.
-- An empty denomination breakdown is valid only when the current Record return total is `0.00`; the save-time `$1.00` shortfall allowance does not remove this existing constraint.
+- An empty denomination breakdown is valid only when `cash_amount` is `0.00`; the save-time `$1.00` shortfall allowance does not remove this constraint. With `cash_amount = 0.00` the breakdown must be empty: cash the Word would not show is rejected.
 - The official MVP denominations are `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, and `0.50`.
 - `prepared_return_amount` always remains the current official Record return total; denomination excess is gross cash and does not change the official Record or return.
-- Word generation uses one of three ephemeral document amounts derived from the current official return: the same whole-peso amount ending in `.00`, the same whole-peso amount ending in `.50`, or the next whole peso ending in `.00`. For example, `$1,298.57` offers `$1,298.00`, `$1,298.50`, and `$1,299.00`.
+- Word generation uses one of three ephemeral document amounts derived from `cash_amount`: the same whole-peso amount ending in `.00`, the same whole-peso amount ending in `.50`, or the next whole peso ending in `.00`. For example, `$1,298.57` offers `$1,298.00`, `$1,298.50`, and `$1,299.00`. With `cash_amount = 0.00` the only document amount is `0.00` and there is no customer change.
 - For Word reconciliation, compare gross cash with the selected document amount. A difference from `$1.00` below through `$1.00` above is accepted without a change line. A shortfall greater than `$1.00` blocks generation with `CASH_MISMATCH`.
 - A gross excess greater than `$1.00` requires the Editor to declare that the customer will give change; otherwise generation is blocked with `CHANGE_REQUIRED`. Laravel calculates change as gross cash minus the selected document amount. Excesses of `$1.00` or less do not print a change line.
-- The selected document amount and customer-change declaration are request-time values only. They are not persisted or audited. The Word amount and amount in words use the selected document amount; the denomination table continues to show gross cash.
+- The selected document amount and customer-change declaration are request-time values only. They are not persisted or audited. The Word amount and amount in words use `transfer_amount` plus the selected document amount; the denomination table continues to show gross cash.
+- A stale Delivery keeps its `requested_cash_amount` when prepared again; the transfer becomes the current return minus that cash.
+- The transfer and the extra commission do not reach reports, Excel, or the dashboard; those keep using `Record.return_amount`.
 - Preparing or updating a Delivery does not change the Record status, fields, or movements.
 - Delivery preparation changes are audited in `History` with `delivery_id`, the authenticated user, canonical previous/new values, and the fixed reasons `Preparación de entrega creada` or `Preparación de entrega actualizada`.
 - Word generation additionally requires the Record's associated Image.
@@ -222,6 +229,6 @@ Both sources use the same financial business validation rules. Image-derived rec
 - Detail fields use `details[N].campo` (`affiliation`, `bank`, `income`, `order`), where `N` is 1-based and matches the movement's `order`. Adding or removing a movement writes null to values or values to null.
 - `commission_percentage` is a Record field. The Record's `commission` and `return_amount` are derived and write no events of their own; the change is recorded through the percentage or income that caused it.
 - `record_detail_id` remains null because replacement recreates detail rows.
-- `delivery_id` is set for delivery-preparation events. Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Denomination values store the quantity as integer text.
+- `delivery_id` is set for delivery-preparation events. Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Denomination values store the quantity as integer text. The derived `transfer_amount`, `cash_commission`, and `cash_amount` write no events (SPEC 28).
 - Values are canonicalized before comparison, so changes in formatting alone do not create events.
 - AI transitions, retries, and internal pipeline changes are not written to `History`; `AIProcessing` remains their technical evidence.

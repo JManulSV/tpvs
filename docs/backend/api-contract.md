@@ -276,9 +276,9 @@ Results are ordered by `created_at` descending and `id` descending and use Larav
 
 Both `EDITOR` and `VIEWER` may read history. Unauthenticated requests return `401`, a missing record returns `404`, and invalid pagination returns `422`. The endpoint never exposes `raw_response`, private storage paths, tokens, stack traces, or AIProcessing data. History is read-only: no update or delete endpoint exists.
 
-## Delivery Preparation (SPEC 11, 14)
+## Delivery Preparation (SPEC 11, 14, 28)
 
-SPEC 14 adds the preparation cash tolerance. Requires Laravel's authenticated Sanctum session. State-changing browser requests require valid CSRF.
+SPEC 14 adds the preparation cash tolerance. SPEC 28 splits the official return between transfer and cash, with an extra commission on the cash. Requires Laravel's authenticated Sanctum session. State-changing browser requests require valid CSRF.
 
 | Method | Path | Purpose | Authentication / authorization |
 | --- | --- | --- | --- |
@@ -287,7 +287,7 @@ SPEC 14 adds the preparation cash tolerance. Requires Laravel's authenticated Sa
 
 ### Delivery Read
 
-`GET /api/records/{record}/delivery` returns `200` with `{ "data": ... }` or `{ "data": null }`. The resource contains `id`, `record_id`, `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `current_return_amount`, `is_stale`, ordered `denominations`, `created_at`, and `updated_at`.
+`GET /api/records/{record}/delivery` returns `200` with `{ "data": ... }` or `{ "data": null }`. The resource contains `id`, `record_id`, `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `current_return_amount`, `is_stale`, `requested_cash_amount`, `transfer_amount`, `cash_commission_percentage`, `cash_commission`, `cash_amount`, ordered `denominations`, `created_at`, and `updated_at`.
 
 ```json
 {
@@ -300,6 +300,11 @@ SPEC 14 adds the preparation cash tolerance. Requires Laravel's authenticated Sa
     "prepared_return_amount": "9800.00",
     "current_return_amount": "10000.00",
     "is_stale": true,
+    "requested_cash_amount": "7500.00",
+    "transfer_amount": "2300.00",
+    "cash_commission_percentage": "0.00",
+    "cash_commission": "0.00",
+    "cash_amount": "7500.00",
     "denominations": [
       { "value": "1000.00", "quantity": 5 },
       { "value": "500.00", "quantity": 5 }
@@ -310,7 +315,7 @@ SPEC 14 adds the preparation cash tolerance. Requires Laravel's authenticated Sa
 }
 ```
 
-`current_return_amount` is the Record's current `return_amount`. `is_stale` is `true` when `prepared_return_amount` differs from `current_return_amount`. Denominations are ordered from highest to lowest value. The endpoint never exposes private paths, image bytes, tokens, or AIProcessing data. Unauthenticated requests return `401`; missing records return `404`. A record in any state may be read; mutation remains restricted to `CONFIRMED`.
+`current_return_amount` is the Record's current `return_amount`. `is_stale` is `true` when `prepared_return_amount` differs from `current_return_amount`. `transfer_amount` is not stored: it is `prepared_return_amount − requested_cash_amount`, so a stale Delivery still shows the split it was prepared with. `cash_commission` and `cash_amount` are the stored values Laravel calculated at save time. Denominations are ordered from highest to lowest value. The endpoint never exposes private paths, image bytes, tokens, or AIProcessing data. Unauthenticated requests return `401`; missing records return `404`. A record in any state may be read; mutation remains restricted to `CONFIRMED`.
 
 ### Delivery Create or Replace
 
@@ -321,11 +326,11 @@ SPEC 14 adds the preparation cash tolerance. Requires Laravel's authenticated Sa
   "delivery_date": "2026-09-18",
   "delivered_by_name": "Maria Lopez",
   "received_by_name": "Juan Perez",
+  "requested_cash_amount": "100.00",
+  "cash_commission_percentage": "10.00",
   "denominations": [
-    { "value": "1000.00", "quantity": 5 },
-    { "value": "500.00", "quantity": 5 },
-    { "value": "200.00", "quantity": 10 },
-    { "value": "100.00", "quantity": 3 }
+    { "value": "50.00", "quantity": 1 },
+    { "value": "20.00", "quantity": 2 }
   ]
 }
 ```
@@ -335,30 +340,34 @@ Rules:
 - `delivery_date` is required and must be a valid date.
 - `delivered_by_name` is required, trimmed, non-empty, and at most 255 characters.
 - `received_by_name` is optional and nullable, trimmed, and at most 255 characters; an empty value is normalized to `null`.
-- `denominations` is required and may be empty only when the current Record return total is `0.00`.
+- `requested_cash_amount` is a required decimal string, at least `0`, with at most two decimals.
+- `cash_commission_percentage` is a required decimal string between `0` and `100` with at most two decimals; `0` is valid.
+- Laravel calculates, with half-up rounding to the cent: `transfer_amount = return − requested_cash_amount`, `cash_commission = requested_cash_amount × cash_commission_percentage`, and `cash_amount = requested_cash_amount − cash_commission`. For return `200.00`, `100.00` at `10.00`% gives transfer `100.00`, commission `10.00`, and cash `90.00`.
+- `denominations` is required. It must be empty when `cash_amount` is `0.00`; a non-empty breakdown then returns `422` on `denominations`. With `cash_amount > 0` it may not be empty.
 - `denominations.*.value` is a required decimal string with at most two decimals and must be one of `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, or `0.50`.
 - `denominations.*.quantity` is a required integer greater than or equal to `0`.
 - Rows with `quantity = 0` are ignored before duplicate validation and persistence.
 - Two positive rows with the same normalized denomination return `422`.
-- `prepared_return_amount`, `record_id`, `status`, `source`, `reason`, `document_return_amount`, `customer_will_give_change`, `change_amount`, and aggregate totals are prohibited client fields.
+- `prepared_return_amount`, `transfer_amount`, `cash_commission`, `cash_amount`, `record_id`, `status`, `source`, `reason`, `document_return_amount`, `customer_will_give_change`, `change_amount`, and aggregate totals are prohibited client fields.
 - Only a `CONFIRMED` Record may be prepared. Other states return `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=INVALID_RECORD_STATE`.
-- Laravel derives `prepared_return_amount` from the current Record return total. At preparation save, it accepts gross cash up to `$1.00` below the current return or any excess, comparing in integer cents; a shortfall greater than `$1.00` returns `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=CASH_MISMATCH`, `expected_amount`, `cash_amount`, and `difference`. The existing rule that an empty denomination array is valid only for a `0.00` return remains in force.
+- Laravel derives `prepared_return_amount` from the current Record return total. A `requested_cash_amount` greater than that return returns `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=CASH_REQUEST_EXCEEDS_RETURN`, `requested_cash_amount`, and `current_return_amount`; it is checked under the lock.
+- At preparation save, Laravel accepts gross cash up to `$1.00` below `cash_amount` or any excess, comparing in integer cents; a shortfall greater than `$1.00` returns `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=CASH_MISMATCH`, `expected_amount` (the `cash_amount`), `cash_amount` (the gross denomination sum), and `difference`.
 - An existing Delivery is updated in place; no new row, version, or delivery status is created.
-- A stale Delivery may be updated with a new breakdown that meets the save-time tolerance against the current return total.
+- A stale Delivery may be updated; the split and the breakdown are validated against the current return total.
 - An identical preparation returns `200` without writing History or changing `updated_at`.
 - Delivery, denominations, and History are written in one transaction under a Record row lock; a failure rolls back all of them.
 
 ### Delivery History
 
-Delivery creation and updates write field-level History rows with `record_id`, `delivery_id`, the authenticated user, canonical previous/new values, and fixed reasons `Preparación de entrega creada` or `Preparación de entrega actualizada`. Audited fields are `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Delivery events appear in the existing `GET /api/records/{id}/history` response.
+Delivery creation and updates write field-level History rows with `record_id`, `delivery_id`, the authenticated user, canonical previous/new values, and fixed reasons `Preparación de entrega creada` or `Preparación de entrega actualizada`. Audited fields are `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. The derived `transfer_amount`, `cash_commission`, and `cash_amount` write no History. Delivery events appear in the existing `GET /api/records/{id}/history` response.
 
 ### Delivery Errors
 
 - `401` unauthenticated; `403` Viewer mutation; `404` missing Record; `419` invalid CSRF.
-- `422` for invalid shape, date, names, unsupported denomination, duplicate positive denomination, or invalid quantity.
-- `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=INVALID_RECORD_STATE` or `CASH_MISMATCH` (cash shortfall greater than `$1.00`).
+- `422` for invalid shape, date, names, requested cash, extra commission percentage, unsupported denomination, duplicate positive denomination, invalid quantity, a client-sent derived amount, or a non-empty breakdown with `cash_amount = 0.00`.
+- `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=INVALID_RECORD_STATE`, `CASH_REQUEST_EXCEEDS_RETURN`, or `CASH_MISMATCH` (cash shortfall greater than `$1.00` against `cash_amount`).
 
-## Delivery Word Document (SPEC 12, 14)
+## Delivery Word Document (SPEC 12, 14, 28)
 
 Requires Laravel's authenticated Sanctum session and valid CSRF.
 
@@ -375,7 +384,7 @@ The JSON request body supplies the document-only adjustment and whether the cust
 }
 ```
 
-`document_return_amount` is a required decimal string with at most two decimals and must be one of the three allowed amounts derived from the current official Record return. `customer_will_give_change` is a required boolean. Laravel derives the cash amount and any change from the persisted denominations; the client does not submit a change amount. Missing/malformed fields or an amount outside the three choices return `422`.
+`document_return_amount` is a required decimal string with at most two decimals and must be one of the three allowed amounts derived from the Delivery's `cash_amount`, or exactly `0.00` when `cash_amount` is `0.00` (SPEC 28). `customer_will_give_change` is a required boolean. Laravel derives the cash amount and any change from the persisted denominations; the client does not submit a change amount. Missing/malformed fields or an amount outside the three choices return `422`.
 
 The request is authorized for `EDITOR` before body validation. The change amount is derived by Laravel and is not accepted from the client. `PUT /api/records/{record}/delivery` prohibits the document-only fields.
 
@@ -390,7 +399,7 @@ Laravel locks the Record and Delivery and checks, in order:
 1. The Record is `CONFIRMED`; otherwise `details.reason=INVALID_RECORD_STATE`.
 2. The Record has an Image; otherwise `details.reason=MISSING_IMAGE`.
 3. `prepared_return_amount` equals the current Record return total; otherwise `details.reason=STALE_DELIVERY` with `prepared_amount` and `current_amount`.
-4. `document_return_amount` is one of the three allowed amounts derived from the current Record return; an unsupported amount returns `422`.
+4. `document_return_amount` is one of the three allowed amounts derived from `cash_amount` (only `0.00` without cash); an unsupported amount returns `422`.
 5. The gross denomination sum is compared with `document_return_amount` in integer cents. A shortfall greater than `$1.00` returns `409 DOCUMENT_GENERATION_BLOCKED` with `details.reason=CASH_MISMATCH`, `expected_amount`, `cash_amount`, and `difference`; an excess greater than `$1.00` requires `customer_will_give_change=true`, or returns `details.reason=CHANGE_REQUIRED` with the same amounts. The backend calculates the change as gross cash minus document amount. Differences within `±$1.00` are accepted without a change line.
 6. The private image file is readable; otherwise `details.reason=IMAGE_UNAVAILABLE`. The response never includes paths; the condition is logged.
 
