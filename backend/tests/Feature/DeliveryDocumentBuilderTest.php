@@ -170,8 +170,8 @@ class DeliveryDocumentBuilderTest extends TestCase
         $width = (int) $match[1];
         $height = (int) $match[2];
         $this->assertEqualsWithDelta(3 / 2, $width / $height, 0.02);
-        $this->assertLessThanOrEqual(420, $width);
-        $this->assertLessThanOrEqual(230, $height);
+        $this->assertLessThanOrEqual(300, $width);
+        $this->assertLessThanOrEqual(160, $height);
     }
 
     public function test_an_unreadable_image_fails_and_leaves_no_temporary_documents(): void

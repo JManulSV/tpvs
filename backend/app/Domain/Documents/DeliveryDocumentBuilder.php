@@ -22,9 +22,9 @@ class DeliveryDocumentBuilder
     private const FONT_SIZE = 11;
 
     /** Maximum image box in points, sized so the receipt fits on one Letter page. */
-    private const IMAGE_MAX_WIDTH = 420;
+    private const IMAGE_MAX_WIDTH = 300;
 
-    private const IMAGE_MAX_HEIGHT = 230;
+    private const IMAGE_MAX_HEIGHT = 160;
 
     public function __construct(
         private readonly DeliveryInputNormalizer $normalizer,
