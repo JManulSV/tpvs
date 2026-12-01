@@ -13,12 +13,13 @@ use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\EnforceCsrfToken;
 use Tests\TestCase;
 
 class AiProcessingRetryTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -42,7 +43,7 @@ class AiProcessingRetryTest extends TestCase
 
         $this->assertSame(1, AiProcessing::query()->where('image_id', $image->id)->count());
         $this->assertNull($processing->fresh()->result);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         Queue::assertPushed(ProcessImageJob::class, fn (ProcessImageJob $job): bool => $job->manualRetry && $job->tries === 1);
     }
 

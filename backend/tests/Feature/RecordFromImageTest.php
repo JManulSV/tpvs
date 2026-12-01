@@ -3,13 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\AiProcessingStatus;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Jobs\ProcessImageJob;
 use App\Models\AiProcessing;
 use App\Models\Company;
-use App\Models\History;
+use App\Models\HistoryChange;
 use App\Models\Image;
 use App\Models\Record;
 use App\Models\User;
@@ -19,13 +20,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\UploadsImages;
 use Tests\Support\EnforceCsrfToken;
 use Tests\TestCase;
 
 class RecordFromImageTest extends TestCase
 {
-    use RefreshDatabase, UploadsImages;
+    use AssertsHistoryEvents, RefreshDatabase, UploadsImages;
 
     protected function setUp(): void
     {
@@ -61,15 +63,9 @@ class RecordFromImageTest extends TestCase
         Storage::disk('record_images')->assertExists($image->file_path);
         Queue::assertPushed(ProcessImageJob::class, fn (ProcessImageJob $job): bool => $job->aiProcessingId === $processing->id);
 
-        $this->assertDatabaseCount('histories', 1);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'record_created',
-            'previous_value' => null,
-            'new_value' => RecordStatus::PENDING->value,
-            'reason' => 'Registro creado desde imagen',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CREATED, 'Registro creado desde imagen', [
+            ['status', null, RecordStatus::PENDING->value],
+        ], $editor->id);
     }
 
     public function test_viewer_cannot_create_an_image_record(): void
@@ -170,7 +166,7 @@ class RecordFromImageTest extends TestCase
     {
         Storage::fake('record_images');
         Queue::fake();
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated history persistence failure.');
         });
 
@@ -179,13 +175,13 @@ class RecordFromImageTest extends TestCase
                 ->postJson('/api/records/from-image', ['image' => $this->pngUpload()])
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseCount('records', 0);
         $this->assertDatabaseCount('images', 0);
         $this->assertDatabaseCount('ai_processings', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         Storage::disk('record_images')->assertDirectoryEmpty('');
         Queue::assertNothingPushed();
     }

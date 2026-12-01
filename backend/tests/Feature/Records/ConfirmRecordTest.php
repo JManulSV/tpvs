@@ -3,22 +3,24 @@
 namespace Tests\Feature\Records;
 
 use App\Enums\AiProcessingStatus;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
-use App\Models\History;
+use App\Models\HistoryChange;
 use App\Models\Image;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\BuildsManualRecords;
 use Tests\TestCase;
 
 class ConfirmRecordTest extends TestCase
 {
-    use BuildsManualRecords, RefreshDatabase;
+    use AssertsHistoryEvents, BuildsManualRecords, RefreshDatabase;
 
     public function test_editor_can_confirm_valid_manual_record_with_status_history(): void
     {
@@ -37,15 +39,9 @@ class ConfirmRecordTest extends TestCase
             'status' => RecordStatus::CONFIRMED->value,
             'return_amount' => '95.00',
         ]);
-        $this->assertDatabaseCount('histories', 1);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::NEEDS_REVIEW->value,
-            'new_value' => RecordStatus::CONFIRMED->value,
-            'reason' => 'Registro manual confirmado',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CONFIRMED, 'Registro manual confirmado', [
+            ['status', RecordStatus::NEEDS_REVIEW->value, RecordStatus::CONFIRMED->value],
+        ], $editor->id);
     }
 
     public function test_editor_can_confirm_image_record_with_unresolved_ai_issues(): void
@@ -82,14 +78,9 @@ class ConfirmRecordTest extends TestCase
         $this->assertDatabaseCount('images', 1);
         $this->assertDatabaseCount('ai_processings', 1);
         $this->assertSame($processing->result, $processing->fresh()->result);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::NEEDS_REVIEW->value,
-            'new_value' => RecordStatus::CONFIRMED->value,
-            'reason' => 'Registro de imagen confirmado',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CONFIRMED, 'Registro de imagen confirmado', [
+            ['status', RecordStatus::NEEDS_REVIEW->value, RecordStatus::CONFIRMED->value],
+        ], $editor->id);
     }
 
     public function test_confirmation_requires_authentication_and_editor_role(): void
@@ -103,7 +94,7 @@ class ConfirmRecordTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_confirmation_rejects_invalid_state_and_incomplete_image_source(): void
@@ -124,7 +115,7 @@ class ConfirmRecordTest extends TestCase
             ->assertJsonPath('code', 'RECORD_CONFIRMATION_BLOCKED')
             ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_confirmation_revalidates_stored_financial_calculations(): void
@@ -143,7 +134,7 @@ class ConfirmRecordTest extends TestCase
             ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_confirmation_rejects_provisional_image_record_with_missing_business_fields(): void
@@ -166,7 +157,7 @@ class ConfirmRecordTest extends TestCase
             ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_confirmation_rejects_image_record_with_inconsistent_calculations_without_history(): void
@@ -187,7 +178,7 @@ class ConfirmRecordTest extends TestCase
             ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_confirmation_rejects_image_record_without_commission_percentage(): void
@@ -209,7 +200,7 @@ class ConfirmRecordTest extends TestCase
             ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_confirmation_does_not_accept_client_control_of_state_or_reason(): void
@@ -226,7 +217,7 @@ class ConfirmRecordTest extends TestCase
             ->assertJsonValidationErrors(['status', 'reason']);
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_failed_confirmation_history_write_rolls_back_status(): void
@@ -234,7 +225,7 @@ class ConfirmRecordTest extends TestCase
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $record = $this->createRecordWithDetails();
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated history persistence failure.');
         });
 
@@ -243,13 +234,13 @@ class ConfirmRecordTest extends TestCase
                 ->postJson('/api/records/'.$record->id.'/confirm', [])
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseHas('records', [
             'id' => $record->id,
             'status' => RecordStatus::NEEDS_REVIEW->value,
         ]);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 }

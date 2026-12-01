@@ -3,17 +3,19 @@
 namespace Tests\Feature;
 
 use App\Domain\Records\RecordHistoryService;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Models\Company;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class RecordHistoryServiceTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_snapshot_canonicalizes_record_and_detail_values(): void
     {
@@ -162,114 +164,89 @@ class RecordHistoryServiceTest extends TestCase
         $this->assertArrayNotHasKey('details[1].income', $changes->all());
     }
 
-    public function test_write_field_changes_creates_one_history_row_per_changed_field(): void
+    public function test_write_event_stores_one_event_with_its_changes_in_order(): void
     {
         $record = Record::factory()->create();
         $user = User::factory()->create();
-
-        $changes = $this->service()->writeFieldChanges(
-            $record,
-            [
-                'year' => '2026',
-                'week_end_date' => '2026-09-20',
-                'details[1].income' => '100.00',
-            ],
-            [
-                'year' => '2027',
-                'week_end_date' => '2026-09-20',
-                'details[1].income' => '120.00',
-            ],
-            $user->id,
-            'Se corrigió la captura',
+        $service = $this->service();
+        $changes = $service->diff(
+            ['year' => '2026', 'week_end_date' => '2026-09-20', 'details[1].income' => '100.00'],
+            ['year' => '2027', 'week_end_date' => '2026-09-20', 'details[1].income' => '120.00'],
         );
 
-        $this->assertCount(2, $changes);
-        $this->assertDatabaseCount('histories', 2);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'field_name' => 'year',
-            'previous_value' => '2026',
-            'new_value' => '2027',
-            'reason' => 'Se corrigió la captura',
-            'record_detail_id' => null,
-            'delivery_id' => null,
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'field_name' => 'details[1].income',
-            'previous_value' => '100.00',
-            'new_value' => '120.00',
-            'reason' => 'Se corrigió la captura',
-            'record_detail_id' => null,
-            'delivery_id' => null,
-        ]);
+        $event = $service->writeEvent(
+            $record,
+            HistoryAction::RECORD_REOPENED,
+            $user->id,
+            'Se corrigió la captura',
+            [$service->statusChange(RecordStatus::CONFIRMED, RecordStatus::NEEDS_REVIEW), ...$changes],
+        );
+
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, 'Se corrigió la captura', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['year', '2026', '2027'],
+            ['details[1].income', '100.00', '120.00'],
+        ], $user->id);
+        $this->assertNull($event->delivery_id);
+        $this->assertDatabaseCount('history_events', 1);
+        $this->assertDatabaseCount('history_changes', 3);
     }
 
-    public function test_write_field_changes_does_not_create_rows_without_differences(): void
+    public function test_write_event_without_changes_stores_only_the_event(): void
     {
         $record = Record::factory()->create();
         $user = User::factory()->create();
         $snapshot = ['year' => '2026', 'details[1].income' => '100.00'];
 
-        $changes = $this->service()->writeFieldChanges(
+        $this->service()->writeEvent(
             $record,
-            $snapshot,
-            $snapshot,
+            HistoryAction::RECORD_REVIEWED,
             $user->id,
             'Sin cambios',
+            $this->service()->diff($snapshot, $snapshot),
         );
 
-        $this->assertSame([], $changes);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REVIEWED, 'Sin cambios', [], $user->id);
+        $this->assertDatabaseCount('history_changes', 0);
     }
 
-    public function test_creation_update_and_status_helpers_write_canonical_events(): void
+    public function test_status_change_describes_creation_and_transitions(): void
+    {
+        $this->assertSame(
+            ['field_name' => 'status', 'previous_value' => null, 'new_value' => 'PENDING'],
+            $this->service()->statusChange(null, RecordStatus::PENDING),
+        );
+        $this->assertSame(
+            ['field_name' => 'status', 'previous_value' => 'ERROR', 'new_value' => 'CANCELED'],
+            $this->service()->statusChange(RecordStatus::ERROR, RecordStatus::CANCELED),
+        );
+    }
+
+    public function test_has_been_confirmed_looks_for_a_status_change_to_confirmed_of_the_same_record(): void
     {
         $record = Record::factory()->create();
+        $other = Record::factory()->create();
         $user = User::factory()->create();
+        $service = $this->service();
 
-        $this->service()->writeRecordCreated(
-            $record,
-            $user->id,
-            RecordStatus::CONFIRMED,
-            'Registro creado manualmente',
-        );
-        $this->service()->writeRecordUpdated($record, $user->id, 'Sin diferencias');
-        $this->service()->writeStatusChange(
-            $record,
-            RecordStatus::CONFIRMED,
-            RecordStatus::NEEDS_REVIEW,
-            $user->id,
-            'Se reabre para corrección',
-        );
+        $service->writeEvent($record, HistoryAction::RECORD_CREATED, $user->id, 'Registro creado desde imagen', [
+            $service->statusChange(null, RecordStatus::PENDING),
+        ]);
+        $service->writeEvent($record, HistoryAction::RECORD_REVIEWED, $user->id, 'Revisión', [
+            ['field_name' => 'week', 'previous_value' => 'CONFIRMED', 'new_value' => 'CONFIRMED'],
+        ]);
+        $this->assertFalse($service->hasBeenConfirmed($record));
 
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'field_name' => 'record_created',
-            'previous_value' => null,
-            'new_value' => RecordStatus::CONFIRMED->value,
-            'reason' => 'Registro creado manualmente',
+        $service->writeEvent($other, HistoryAction::RECORD_CREATED, $user->id, 'Registro creado manualmente', [
+            $service->statusChange(null, RecordStatus::CONFIRMED),
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'field_name' => 'record_updated',
-            'previous_value' => null,
-            'new_value' => null,
-            'reason' => 'Sin diferencias',
+        $this->assertFalse($service->hasBeenConfirmed($record));
+        $this->assertTrue($service->hasBeenConfirmed($other));
+
+        $service->writeEvent($record, HistoryAction::RECORD_CONFIRMED, $user->id, 'Registro de imagen confirmado', [
+            $service->statusChange(RecordStatus::NEEDS_REVIEW, RecordStatus::CONFIRMED),
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::CONFIRMED->value,
-            'new_value' => RecordStatus::NEEDS_REVIEW->value,
-            'reason' => 'Se reabre para corrección',
-        ]);
-        $this->assertDatabaseCount('histories', 3);
+        $this->assertTrue($service->hasBeenConfirmed($record));
     }
 
     private function service(): RecordHistoryService

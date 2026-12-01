@@ -4,15 +4,17 @@ namespace Tests\Unit\Records;
 
 use App\Domain\Records\Actions\CancelRecord;
 use App\Domain\Records\Exceptions\RecordCancellationBlocked;
+use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class CancelRecordTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_a_record_in_error_is_canceled_with_the_given_reason(): void
     {
@@ -22,13 +24,9 @@ class CancelRecordTest extends TestCase
         $canceled = app(CancelRecord::class)->handle($record, $user->id, 'Imagen ilegible');
 
         $this->assertSame(RecordStatus::CANCELED, $canceled->status);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'previous_value' => RecordStatus::ERROR->value,
-            'new_value' => RecordStatus::CANCELED->value,
-            'reason' => 'Imagen ilegible',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CANCELED, 'Imagen ilegible', [
+            ['status', RecordStatus::ERROR->value, RecordStatus::CANCELED->value],
+        ], $user->id);
     }
 
     public function test_a_confirmed_record_cannot_be_canceled(): void
@@ -44,6 +42,6 @@ class CancelRecordTest extends TestCase
         }
 
         $this->assertSame(RecordStatus::CONFIRMED, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 }

@@ -2,20 +2,23 @@
 
 namespace Tests\Feature\Records;
 
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Company;
-use App\Models\History;
+use App\Models\HistoryChange;
+use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\BuildsManualRecords;
 use Tests\TestCase;
 
 class CreateManualRecordTest extends TestCase
 {
-    use BuildsManualRecords, RefreshDatabase;
+    use AssertsHistoryEvents, BuildsManualRecords, RefreshDatabase;
 
     public function test_editor_can_create_a_manual_record_and_backend_calculates_the_global_commission(): void
     {
@@ -59,15 +62,9 @@ class CreateManualRecordTest extends TestCase
             'bank' => 'LUUM',
             'income' => '236741.30',
         ]);
-        $this->assertDatabaseCount('histories', 1);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $recordId,
-            'user_id' => $editor->id,
-            'field_name' => 'record_created',
-            'previous_value' => null,
-            'new_value' => RecordStatus::CONFIRMED->value,
-            'reason' => 'Registro creado manualmente',
-        ]);
+        $this->assertSingleHistoryEvent(Record::findOrFail($recordId), HistoryAction::RECORD_CREATED, 'Registro creado manualmente', [
+            ['status', null, RecordStatus::CONFIRMED->value],
+        ], $editor->id);
         $this->assertDatabaseCount('images', 0);
         $this->assertDatabaseCount('ai_processings', 0);
     }
@@ -318,7 +315,7 @@ class CreateManualRecordTest extends TestCase
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $payload = $this->validManualRecordPayload(Company::factory()->create()->id);
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated history persistence failure.');
         });
 
@@ -327,12 +324,12 @@ class CreateManualRecordTest extends TestCase
                 ->postJson('/api/records', $payload)
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseCount('records', 0);
         $this->assertDatabaseCount('record_details', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertDatabaseCount('images', 0);
         $this->assertDatabaseCount('ai_processings', 0);
     }
