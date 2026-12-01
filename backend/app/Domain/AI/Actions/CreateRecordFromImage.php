@@ -6,6 +6,7 @@ use App\Domain\AI\AiJobDispatcher;
 use App\Domain\Images\RecordImageStorage;
 use App\Domain\Records\RecordHistoryService;
 use App\Enums\AiProcessingStatus;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Models\Image;
@@ -52,11 +53,12 @@ class CreateRecordFromImage
                     'status' => AiProcessingStatus::PENDING,
                 ]);
 
-                $this->history->writeRecordCreated(
+                $this->history->writeEvent(
                     $record,
+                    HistoryAction::RECORD_CREATED,
                     $userId,
-                    RecordStatus::PENDING,
                     'Registro creado desde imagen',
+                    [$this->history->statusChange(null, RecordStatus::PENDING)],
                 );
 
                 return [$record, $processing];

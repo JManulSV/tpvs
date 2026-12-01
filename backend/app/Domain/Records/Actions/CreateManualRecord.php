@@ -5,6 +5,7 @@ namespace App\Domain\Records\Actions;
 use App\Domain\Records\BusinessValidator;
 use App\Domain\Records\RecordFinancials;
 use App\Domain\Records\RecordHistoryService;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Models\Record;
@@ -41,11 +42,12 @@ class CreateManualRecord
             ]);
 
             $record->details()->createMany($details);
-            $this->recordHistory->writeRecordCreated(
+            $this->recordHistory->writeEvent(
                 $record,
+                HistoryAction::RECORD_CREATED,
                 $userId,
-                RecordStatus::CONFIRMED,
                 'Registro creado manualmente',
+                [$this->recordHistory->statusChange(null, RecordStatus::CONFIRMED)],
             );
 
             return $record;
