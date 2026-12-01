@@ -4,6 +4,8 @@ namespace App\Domain\Records\Actions;
 
 use App\Domain\Records\BusinessValidator;
 use App\Domain\Records\Exceptions\RecordConfirmationBlocked;
+use App\Domain\Records\RecordHistoryService;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Models\Record;
@@ -13,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 /** Only a human confirms, and only a NEEDS_REVIEW record whose business data revalidates. */
 class ConfirmRecord
 {
-    public function __construct(private readonly BusinessValidator $businessValidator) {}
+    public function __construct(
+        private readonly BusinessValidator $businessValidator,
+        private readonly RecordHistoryService $recordHistory,
+    ) {}
 
     public function handle(Record $record, int $userId): Record
     {
@@ -37,15 +42,15 @@ class ConfirmRecord
 
             $record->status = RecordStatus::CONFIRMED;
             $record->save();
-            $record->histories()->create([
-                'user_id' => $userId,
-                'field_name' => 'status',
-                'previous_value' => RecordStatus::NEEDS_REVIEW->value,
-                'new_value' => RecordStatus::CONFIRMED->value,
-                'reason' => $record->source === RecordSource::IMAGE
+            $this->recordHistory->writeEvent(
+                $record,
+                HistoryAction::RECORD_CONFIRMED,
+                $userId,
+                $record->source === RecordSource::IMAGE
                     ? 'Registro de imagen confirmado'
                     : 'Registro manual confirmado',
-            ]);
+                [$this->recordHistory->statusChange(RecordStatus::NEEDS_REVIEW, RecordStatus::CONFIRMED)],
+            );
 
             return $record;
         });
