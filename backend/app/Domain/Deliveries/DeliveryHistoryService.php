@@ -4,8 +4,9 @@ namespace App\Domain\Deliveries;
 
 use App\Domain\Shared\History\CanonicalValue;
 use App\Domain\Shared\History\SnapshotDiff;
+use App\Enums\HistoryAction;
 use App\Models\Delivery;
-use App\Models\History;
+use App\Models\HistoryEvent;
 
 class DeliveryHistoryService
 {
@@ -73,48 +74,79 @@ class DeliveryHistoryService
     }
 
     /**
-     * Write one History row per changed field, linked to the delivery.
-     *
-     * @param  array<string, string|null>  $previous
-     * @param  array<string, string|null>  $current
-     * @return list<array{field_name: string, previous_value: string|null, new_value: string|null}>
+     * One delivery_created event: every field and denomination goes from null
+     * to its stored value (SPEC 31).
      */
-    public function writeFieldChanges(
-        Delivery $delivery,
-        array $previous,
-        array $current,
-        int $userId,
-        string $reason,
-    ): array {
-        $changes = $this->diff($previous, $current);
-
-        foreach ($changes as $change) {
-            $delivery->histories()->create([
-                'record_id' => $delivery->record_id,
-                'user_id' => $userId,
-                'field_name' => $change['field_name'],
-                'previous_value' => $change['previous_value'],
-                'new_value' => $change['new_value'],
-                'reason' => $reason,
-            ]);
-        }
-
-        return $changes;
+    public function writeDeliveryCreated(Delivery $delivery, int $userId): HistoryEvent
+    {
+        return $this->writeEvent(
+            $delivery,
+            HistoryAction::DELIVERY_CREATED,
+            $userId,
+            'Preparación de entrega creada',
+            $this->diff([], $this->snapshot($delivery)),
+        );
     }
 
     /**
-     * Record that the Word document was generated; no field values change.
+     * One delivery_updated event with the changes from $before to the stored
+     * delivery. Writes nothing when nothing changed.
+     *
+     * @param  array<string, string|null>  $before
      */
-    public function writeDocumentGenerated(Delivery $delivery, int $userId): History
+    public function writeDeliveryUpdated(Delivery $delivery, array $before, int $userId): ?HistoryEvent
     {
-        return $delivery->histories()->create([
+        $changes = $this->diff($before, $this->snapshot($delivery));
+
+        if ($changes === []) {
+            return null;
+        }
+
+        return $this->writeEvent(
+            $delivery,
+            HistoryAction::DELIVERY_UPDATED,
+            $userId,
+            'Preparación de entrega actualizada',
+            $changes,
+        );
+    }
+
+    /**
+     * Record that the Word document was generated; an event with no changes.
+     */
+    public function writeDocumentGenerated(Delivery $delivery, int $userId): HistoryEvent
+    {
+        return $this->writeEvent(
+            $delivery,
+            HistoryAction::DOCUMENT_GENERATED,
+            $userId,
+            'Documento Word generado',
+        );
+    }
+
+    /**
+     * Delivery events belong to the delivery's record too, so they show in the
+     * record's history. Must run inside the caller's transaction.
+     *
+     * @param  list<array{field_name: string, previous_value: string|null, new_value: string|null}>  $changes
+     */
+    private function writeEvent(
+        Delivery $delivery,
+        HistoryAction $action,
+        int $userId,
+        string $reason,
+        array $changes = [],
+    ): HistoryEvent {
+        $event = $delivery->historyEvents()->create([
             'record_id' => $delivery->record_id,
             'user_id' => $userId,
-            'field_name' => 'document_generated',
-            'previous_value' => null,
-            'new_value' => null,
-            'reason' => 'Documento Word generado',
+            'action' => $action,
+            'reason' => $reason,
         ]);
+
+        $event->changes()->createMany($changes);
+
+        return $event;
     }
 
     /**
