@@ -1,6 +1,6 @@
 import { formatMoney } from "@/lib/format";
 import { recordStatusMeta, type RecordStatus } from "@/lib/status";
-import type { RecordHistoryAction } from "../types";
+import type { RecordHistoryAction, RecordHistoryChange, RecordHistoryEntry } from "../types";
 
 const actionLabels: Record<RecordHistoryAction, string> = {
   record_created: "Registro creado",
@@ -77,4 +77,25 @@ export function historyValue(fieldName: string, value: string | null): string {
   if (fieldName === "commission_percentage") return `${value}%`;
 
   return value;
+}
+
+/** Changes shown per event before «Ver N más» (SPEC 31). */
+export const HISTORY_VISIBLE_CHANGES = 5;
+
+/** The changes to show and how many stay behind «Ver N más». */
+export function splitHistoryChanges(
+  changes: RecordHistoryChange[],
+  expanded: boolean,
+): { visible: RecordHistoryChange[]; hiddenCount: number } {
+  if (expanded || changes.length <= HISTORY_VISIBLE_CHANGES) return { visible: changes, hiddenCount: 0 };
+
+  return {
+    visible: changes.slice(0, HISTORY_VISIBLE_CHANGES),
+    hiddenCount: changes.length - HISTORY_VISIBLE_CHANGES,
+  };
+}
+
+/** The new value of the event's `status` change, or null when it has none. */
+export function historyEventNewStatus(entry: Pick<RecordHistoryEntry, "changes">): string | null {
+  return entry.changes.find((change) => change.field_name === "status")?.new_value ?? null;
 }
