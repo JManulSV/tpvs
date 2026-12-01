@@ -6,7 +6,8 @@ use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Company;
 use App\Models\Delivery;
-use App\Models\History;
+use App\Models\HistoryChange;
+use App\Models\HistoryEvent;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -241,12 +242,14 @@ class ReportApiTest extends TestCase
     public function test_reading_a_report_changes_no_data_and_writes_no_history(): void
     {
         $this->record(Company::factory()->create(), [], ['100.00']);
-        $histories = History::query()->count();
+        $events = HistoryEvent::query()->count();
+        $changes = HistoryChange::query()->count();
         $updatedAt = Record::query()->first()->updated_at;
 
         $this->actingAs($this->user(), 'web')->getJson('/api/reports?year=2026')->assertOk();
 
-        $this->assertSame($histories, History::query()->count());
+        $this->assertSame($events, HistoryEvent::query()->count());
+        $this->assertSame($changes, HistoryChange::query()->count());
         $this->assertEquals($updatedAt, Record::query()->first()->updated_at);
     }
 }

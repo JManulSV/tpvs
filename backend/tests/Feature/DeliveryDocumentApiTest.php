@@ -3,11 +3,12 @@
 namespace Tests\Feature;
 
 use App\Domain\Documents\DeliveryDocumentBuilder;
+use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Delivery;
 use App\Models\DeliveryCashDenomination;
-use App\Models\History;
+use App\Models\HistoryEvent;
 use App\Models\Image;
 use App\Models\Record;
 use App\Models\RecordDetail;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\CreatesUsers;
 use Tests\Support\EnforceCsrfToken;
 use Tests\TestCase;
@@ -23,7 +25,7 @@ use ZipArchive;
 
 class DeliveryDocumentApiTest extends TestCase
 {
-    use CreatesUsers, RefreshDatabase;
+    use AssertsHistoryEvents, CreatesUsers, RefreshDatabase;
 
     private const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -115,16 +117,14 @@ class DeliveryDocumentApiTest extends TestCase
             ->post('/api/deliveries/'.$delivery->id.'/document', $this->validDocumentPayload())
             ->assertOk();
 
-        $this->assertDatabaseCount('histories', 1);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $delivery->record_id,
-            'delivery_id' => $delivery->id,
-            'user_id' => $editor->id,
-            'field_name' => 'document_generated',
-            'previous_value' => null,
-            'new_value' => null,
-            'reason' => 'Documento Word generado',
-        ]);
+        $this->assertSingleHistoryEvent(
+            $delivery->record,
+            HistoryAction::DOCUMENT_GENERATED,
+            'Documento Word generado',
+            [],
+            $editor->id,
+            $delivery->id,
+        );
     }
 
     public function test_each_generation_adds_its_own_history_event_and_it_is_visible_in_record_history(): void
@@ -138,14 +138,16 @@ class DeliveryDocumentApiTest extends TestCase
                 ->assertOk();
         }
 
-        $this->assertSame(2, History::query()->where('field_name', 'document_generated')->count());
+        $this->assertSame(2, HistoryEvent::query()->where('action', HistoryAction::DOCUMENT_GENERATED)->count());
 
         $this->actingAs($editor, 'web')
             ->getJson('/api/records/'.$delivery->record_id.'/history')
             ->assertOk()
             ->assertJsonPath('meta.total', 2)
-            ->assertJsonPath('data.0.field_name', 'document_generated')
-            ->assertJsonPath('data.0.reason', 'Documento Word generado');
+            ->assertJsonPath('data.0.action', HistoryAction::DOCUMENT_GENERATED->value)
+            ->assertJsonPath('data.0.reason', 'Documento Word generado')
+            ->assertJsonPath('data.0.delivery_id', $delivery->id)
+            ->assertJsonPath('data.0.changes', []);
     }
 
     public function test_requires_authentication(): void
@@ -154,7 +156,7 @@ class DeliveryDocumentApiTest extends TestCase
 
         $this->postJson('/api/deliveries/'.$delivery->id.'/document')->assertUnauthorized();
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_a_viewer_cannot_generate_the_document(): void
@@ -165,7 +167,7 @@ class DeliveryDocumentApiTest extends TestCase
             ->postJson('/api/deliveries/'.$delivery->id.'/document', $this->validDocumentPayload())
             ->assertForbidden();
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_an_unknown_delivery_returns_not_found(): void
@@ -188,7 +190,7 @@ class DeliveryDocumentApiTest extends TestCase
             ])
             ->assertStatus(419);
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_records_that_are_not_confirmed_are_blocked(): void
@@ -199,7 +201,7 @@ class DeliveryDocumentApiTest extends TestCase
             $this->assertBlocked($delivery, ['reason' => 'INVALID_RECORD_STATE']);
         }
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_a_record_without_an_image_is_blocked(): void
@@ -253,7 +255,7 @@ class DeliveryDocumentApiTest extends TestCase
                 ->assertUnprocessable();
         }
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_cash_difference_of_exactly_one_peso_is_accepted_against_selected_document_amount(): void
@@ -270,7 +272,7 @@ class DeliveryDocumentApiTest extends TestCase
         $text = $this->documentText($response->streamedContent());
         $this->assertStringContainsString('NOVECIENTOS VEINTIÚN PESOS 00/100 M.N.', $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
-        $this->assertDatabaseCount('histories', 1);
+        $this->assertSame(1, HistoryEvent::query()->where('action', HistoryAction::DOCUMENT_GENERATED)->count());
     }
 
     public function test_shortfall_greater_than_one_peso_is_blocked_without_history(): void
@@ -335,7 +337,7 @@ class DeliveryDocumentApiTest extends TestCase
         $this->assertStringContainsString('Total: $950.00', $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
 
-        $this->assertDatabaseCount('histories', 1);
+        $this->assertSame(1, HistoryEvent::query()->where('action', HistoryAction::DOCUMENT_GENERATED)->count());
         $after = $this->snapshot($delivery);
         $this->assertSame($before['record'], $after['record']);
         $this->assertSame($before['delivery'], $after['delivery']);
@@ -367,7 +369,7 @@ class DeliveryDocumentApiTest extends TestCase
         $response->assertStatus(500)
             ->assertExactJson(['message' => 'The delivery document could not be generated.']);
         $this->assertStringNotContainsString('secret', $response->getContent());
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertSame($before, $this->temporaryDocuments());
     }
 
@@ -375,7 +377,7 @@ class DeliveryDocumentApiTest extends TestCase
     {
         $delivery = $this->preparedDelivery();
         $before = $this->temporaryDocuments();
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryEvent::class, static function (): void {
             throw new RuntimeException('history write failed');
         });
 
@@ -383,7 +385,7 @@ class DeliveryDocumentApiTest extends TestCase
             ->postJson('/api/deliveries/'.$delivery->id.'/document', $this->validDocumentPayload())
             ->assertStatus(500);
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertSame($before, $this->temporaryDocuments());
     }
 
@@ -402,7 +404,7 @@ class DeliveryDocumentApiTest extends TestCase
             'details' => $details,
         ]);
 
-        $this->assertSame(0, History::query()->where('field_name', 'document_generated')->count());
+        $this->assertSame(0, HistoryEvent::query()->where('action', HistoryAction::DOCUMENT_GENERATED)->count());
         $this->assertSame($before, $this->snapshot($delivery));
         $this->assertSame($temporary, $this->temporaryDocuments());
 

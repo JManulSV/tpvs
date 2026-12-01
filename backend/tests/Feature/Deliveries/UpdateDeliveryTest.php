@@ -2,18 +2,20 @@
 
 namespace Tests\Feature\Deliveries;
 
+use App\Enums\HistoryAction;
 use App\Enums\UserRole;
 use App\Models\Delivery;
-use App\Models\History;
+use App\Models\HistoryChange;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\BuildsDeliveryPayloads;
 use Tests\TestCase;
 
 class UpdateDeliveryTest extends TestCase
 {
-    use BuildsDeliveryPayloads, RefreshDatabase;
+    use AssertsHistoryEvents, BuildsDeliveryPayloads, RefreshDatabase;
 
     public function test_second_preparation_updates_the_same_delivery_and_records_changes(): void
     {
@@ -59,20 +61,25 @@ class UpdateDeliveryTest extends TestCase
             'quantity' => 9,
         ]);
 
-        foreach ([
-            ['field_name' => 'delivery_date', 'previous_value' => '2026-09-18', 'new_value' => '2026-09-19'],
-            ['field_name' => 'delivered_by_name', 'previous_value' => 'Maria Lopez', 'new_value' => 'Maria Lopez Actualizada'],
-            ['field_name' => 'received_by_name', 'previous_value' => 'Juan Perez', 'new_value' => null],
-            ['field_name' => 'denominations[1000.00]', 'previous_value' => '5', 'new_value' => '9'],
-            ['field_name' => 'denominations[500.00]', 'previous_value' => '5', 'new_value' => '1'],
-        ] as $expected) {
-            $this->assertDatabaseHas('histories', [
-                'record_id' => $record->id,
-                'delivery_id' => $deliveryId,
-                'user_id' => $editor->id,
-                'reason' => 'Preparación de entrega actualizada',
-            ] + $expected);
-        }
+        $events = $this->historyEventsOf($record);
+        $this->assertSame(
+            [HistoryAction::DELIVERY_CREATED->value, HistoryAction::DELIVERY_UPDATED->value],
+            array_column($events, 0),
+        );
+
+        $updated = $this->latestHistoryEvent($record);
+        $this->assertSame('Preparación de entrega actualizada', $updated->reason);
+        $this->assertSame($deliveryId, $updated->delivery_id);
+        $this->assertSame($editor->id, $updated->user_id);
+        $this->assertSame([
+            ['delivery_date', '2026-09-18', '2026-09-19'],
+            ['delivered_by_name', 'Maria Lopez', 'Maria Lopez Actualizada'],
+            ['received_by_name', 'Juan Perez', null],
+            ['denominations[1000.00]', '5', '9'],
+            ['denominations[500.00]', '5', '1'],
+            ['denominations[200.00]', '10', '1'],
+            ['denominations[100.00]', '3', '1'],
+        ], $events[1][2]);
     }
 
     public function test_identical_preparation_is_a_noop_without_history_or_timestamp_changes(): void
@@ -104,7 +111,9 @@ class UpdateDeliveryTest extends TestCase
             $updatedAt,
             Delivery::query()->findOrFail($delivery['id'])->updated_at->toISOString(),
         );
-        $this->assertDatabaseCount('histories', 10);
+        // Only the delivery_created event of the first preparation.
+        $this->assertDatabaseCount('history_events', 1);
+        $this->assertDatabaseCount('history_changes', 10);
         $this->assertDatabaseCount('delivery_cash_denominations', 4);
     }
 
@@ -145,12 +154,11 @@ class UpdateDeliveryTest extends TestCase
             'id' => $deliveryId,
             'prepared_return_amount' => '10000.00',
         ]);
-        $this->assertDatabaseHas('histories', [
-            'delivery_id' => $deliveryId,
-            'field_name' => 'prepared_return_amount',
-            'previous_value' => '9800.00',
-            'new_value' => '10000.00',
-            'reason' => 'Preparación de entrega actualizada',
+        $updated = $this->latestHistoryEvent($record);
+        $this->assertSame(HistoryAction::DELIVERY_UPDATED, $updated->action);
+        $this->assertSame($deliveryId, $updated->delivery_id);
+        $this->assertEventHasChanges($updated, [
+            ['prepared_return_amount', '9800.00', '10000.00'],
         ]);
     }
 
@@ -167,18 +175,20 @@ class UpdateDeliveryTest extends TestCase
         $this->actingAs($viewer, 'web')
             ->getJson('/api/records/'.$record->id.'/history')
             ->assertOk()
-            ->assertJsonCount(10, 'data')
-            ->assertJsonFragment([
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.action', HistoryAction::DELIVERY_CREATED->value)
+            ->assertJsonPath('data.0.reason', 'Preparación de entrega creada')
+            ->assertJsonPath('data.0.delivery_id', $record->delivery->id)
+            ->assertJsonCount(10, 'data.0.changes')
+            ->assertJsonPath('data.0.changes.0', [
                 'field_name' => 'delivery_date',
                 'previous_value' => null,
                 'new_value' => '2026-09-18',
-                'reason' => 'Preparación de entrega creada',
             ])
-            ->assertJsonFragment([
+            ->assertJsonPath('data.0.changes.6', [
                 'field_name' => 'denominations[1000.00]',
                 'previous_value' => null,
                 'new_value' => '5',
-                'reason' => 'Preparación de entrega creada',
             ]);
     }
 
@@ -187,7 +197,7 @@ class UpdateDeliveryTest extends TestCase
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $record = $this->createRecordWithReturn('9800.00');
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated delivery history failure.');
         });
 
@@ -196,12 +206,12 @@ class UpdateDeliveryTest extends TestCase
                 ->putJson('/api/records/'.$record->id.'/delivery', $this->validPayload())
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_failed_history_write_rolls_back_delivery_update(): void
@@ -214,7 +224,7 @@ class UpdateDeliveryTest extends TestCase
             ->assertOk()
             ->json('data.id');
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated delivery history failure.');
         });
 
@@ -225,7 +235,7 @@ class UpdateDeliveryTest extends TestCase
                 ]))
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseHas('deliveries', [
@@ -233,7 +243,9 @@ class UpdateDeliveryTest extends TestCase
             'delivered_by_name' => 'Maria Lopez',
         ]);
         $this->assertDatabaseCount('delivery_cash_denominations', 4);
-        $this->assertDatabaseCount('histories', 10);
+        // The delivery_created event survives; the failed update leaves nothing.
+        $this->assertDatabaseCount('history_events', 1);
+        $this->assertDatabaseCount('history_changes', 10);
     }
 
     public function test_changing_the_split_audits_only_its_inputs(): void
@@ -251,8 +263,6 @@ class UpdateDeliveryTest extends TestCase
             ->assertOk()
             ->json('data.id');
 
-        $historiesAfterCreation = History::query()->count();
-
         $this->actingAs($editor, 'web')
             ->putJson('/api/records/'.$record->id.'/delivery', $this->validPayload([
                 'requested_cash_amount' => '100.00',
@@ -261,22 +271,18 @@ class UpdateDeliveryTest extends TestCase
             ]))
             ->assertOk();
 
-        foreach ([
-            ['field_name' => 'requested_cash_amount', 'previous_value' => '200.00', 'new_value' => '100.00'],
-            ['field_name' => 'cash_commission_percentage', 'previous_value' => '0.00', 'new_value' => '10.00'],
-        ] as $expected) {
-            $this->assertDatabaseHas('histories', [
-                'delivery_id' => $deliveryId,
-                'reason' => 'Preparación de entrega actualizada',
-            ] + $expected);
-        }
-
-        foreach (['transfer_amount', 'cash_commission', 'cash_amount'] as $derived) {
-            $this->assertDatabaseMissing('histories', ['field_name' => $derived]);
-        }
-
-        // 2 split inputs + denominations: 200 removed, 50 and 20 added.
-        $this->assertSame($historiesAfterCreation + 5, History::query()->count());
+        $updated = $this->latestHistoryEvent($record);
+        $this->assertSame(HistoryAction::DELIVERY_UPDATED, $updated->action);
+        $this->assertSame($deliveryId, $updated->delivery_id);
+        // The 2 split inputs + denominations: 200 removed, 50 and 20 added. Derived amounts are not audited.
+        $this->assertSame([
+            ['requested_cash_amount', '200.00', '100.00'],
+            ['cash_commission_percentage', '0.00', '10.00'],
+            ['denominations[200.00]', '1', null],
+            ['denominations[50.00]', null, '1'],
+            ['denominations[20.00]', null, '2'],
+        ], $this->historyEventsOf($record)[1][2]);
+        $this->assertEventLacksFields($updated, ['transfer_amount', 'cash_commission', 'cash_amount']);
     }
 
     public function test_changing_only_the_cash_commission_percentage_is_not_a_noop(): void
@@ -297,12 +303,13 @@ class UpdateDeliveryTest extends TestCase
             ->assertJsonPath('data.cash_commission', '0.98')
             ->assertJsonPath('data.cash_amount', '9799.02');
 
-        $this->assertDatabaseHas('histories', [
-            'field_name' => 'cash_commission_percentage',
-            'previous_value' => '0.00',
-            'new_value' => '0.01',
-        ]);
-        $this->assertDatabaseCount('histories', 11);
+        $this->assertSame(
+            [HistoryAction::DELIVERY_UPDATED->value, 'Preparación de entrega actualizada', [
+                ['cash_commission_percentage', '0.00', '0.01'],
+            ]],
+            $this->historyEventsOf($record)[1],
+        );
+        $this->assertDatabaseCount('history_events', 2);
     }
 
     public function test_stale_delivery_keeps_its_split_and_the_transfer_absorbs_the_new_return(): void
