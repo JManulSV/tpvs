@@ -90,13 +90,7 @@ class PrepareDelivery
                 $delivery = $record->delivery()->create($attributes);
                 $delivery->cashDenominations()->createMany($denominations);
 
-                $this->history->writeFieldChanges(
-                    $delivery,
-                    [],
-                    $this->history->snapshot($delivery),
-                    $userId,
-                    'Preparación de entrega creada',
-                );
+                $this->history->writeDeliveryCreated($delivery, $userId);
 
                 return $delivery;
             }
@@ -120,13 +114,7 @@ class PrepareDelivery
             $delivery->cashDenominations()->delete();
             $delivery->cashDenominations()->createMany($denominations);
 
-            $this->history->writeFieldChanges(
-                $delivery,
-                $before,
-                $this->history->snapshot($delivery),
-                $userId,
-                'Preparación de entrega actualizada',
-            );
+            $this->history->writeDeliveryUpdated($delivery, $before, $userId);
 
             return $delivery;
         });
