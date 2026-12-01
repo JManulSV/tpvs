@@ -184,30 +184,24 @@ describe("getDeliveryCardState", () => {
   });
 });
 
-describe("getHistoryDotClass", () => {
-  it("colors record creation and status changes", () => {
-    expect(getHistoryDotClass("record_created", null)).toBe("bg-status-pending");
-    expect(getHistoryDotClass("status", "CONFIRMED")).toBe("bg-status-confirmed");
-    expect(getHistoryDotClass("status", "NEEDS_REVIEW")).toBe("bg-status-needs-review");
-    expect(getHistoryDotClass("status", "CANCELED")).toBe("bg-status-canceled");
+describe("getHistoryDotClass (SPEC 31)", () => {
+  it("colors record creation and the event's new status", () => {
+    expect(getHistoryDotClass("record_created", "PENDING")).toBe("bg-status-pending");
+    expect(getHistoryDotClass("record_confirmed", "CONFIRMED")).toBe("bg-status-confirmed");
+    expect(getHistoryDotClass("record_reopened", "NEEDS_REVIEW")).toBe("bg-status-needs-review");
+    expect(getHistoryDotClass("record_canceled", "CANCELED")).toBe("bg-status-canceled");
   });
 
-  it("colors delivery fields", () => {
-    for (const field of [
-      "document_generated",
-      "delivery_date",
-      "delivered_by_name",
-      "received_by_name",
-      "prepared_return_amount",
-      "denominations[500.00]",
-    ]) {
-      expect(getHistoryDotClass(field, "x")).toBe("bg-status-processing");
+  it("colors delivery events", () => {
+    for (const action of ["delivery_created", "delivery_updated", "document_generated"]) {
+      expect(getHistoryDotClass(action, null)).toBe("bg-status-processing");
     }
   });
 
   it("falls back to the accent color", () => {
-    expect(getHistoryDotClass("week", "38")).toBe("bg-accent-foreground");
-    expect(getHistoryDotClass("status", "ERROR")).toBe("bg-accent-foreground");
+    expect(getHistoryDotClass("record_reviewed", null)).toBe("bg-accent-foreground");
+    expect(getHistoryDotClass("record_corrected", null)).toBe("bg-accent-foreground");
+    expect(getHistoryDotClass("record_reviewed", "ERROR")).toBe("bg-accent-foreground");
   });
 });
 
@@ -224,5 +218,10 @@ describe("record history labels (SPEC 27)", () => {
     expect(historyValue("details[1].income", "236741.30")).toBe("$236,741.30");
     expect(historyValue("details[1].bank", "LUUM")).toBe("LUUM");
     expect(historyValue("commission_percentage", null)).toBe("—");
+  });
+
+  it("translates status values only for the status field", () => {
+    expect(historyValue("status", "CONFIRMED")).toBe("Confirmado");
+    expect(historyValue("company", "CONFIRMED")).toBe("CONFIRMED");
   });
 });

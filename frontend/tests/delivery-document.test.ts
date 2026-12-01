@@ -10,7 +10,7 @@ vi.mock("@/lib/api-client", () => ({
 }));
 
 import { apiClient } from "@/lib/api-client";
-import { historyFieldLabel } from "@/features/records/utils/history";
+import { historyActionLabel, historyFieldLabel } from "@/features/records/utils/history";
 import { deliveriesService } from "@/features/deliveries/services/deliveries.service";
 import { documentBlockedMessages } from "@/features/deliveries/types";
 import {
@@ -160,8 +160,8 @@ describe("denominationBreakdownKey", () => {
 });
 
 describe("history labels", () => {
-  it("labels the document generation event", () => {
-    expect(historyFieldLabel("document_generated")).toBe("Documento Word generado");
+  it("labels the document generation event by its action (SPEC 31)", () => {
+    expect(historyActionLabel("document_generated")).toBe("Documento Word generado");
   });
 
   it("keeps labelling delivery fields and denominations", () => {
