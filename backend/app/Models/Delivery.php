@@ -45,8 +45,8 @@ class Delivery extends Model
         return $this->hasMany(DeliveryCashDenomination::class);
     }
 
-    public function histories(): HasMany
+    public function historyEvents(): HasMany
     {
-        return $this->hasMany(History::class);
+        return $this->hasMany(HistoryEvent::class);
     }
 }

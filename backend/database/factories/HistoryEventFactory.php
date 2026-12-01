@@ -2,28 +2,26 @@
 
 namespace Database\Factories;
 
-use App\Models\History;
+use App\Enums\HistoryAction;
+use App\Models\HistoryEvent;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<History>
+ * @extends Factory<HistoryEvent>
  */
-class HistoryFactory extends Factory
+class HistoryEventFactory extends Factory
 {
-    protected $model = History::class;
+    protected $model = HistoryEvent::class;
 
     public function definition(): array
     {
         return [
             'record_id' => Record::factory(),
-            'record_detail_id' => null,
             'delivery_id' => null,
             'user_id' => User::factory(),
-            'field_name' => 'status',
-            'previous_value' => 'PENDING',
-            'new_value' => 'NEEDS_REVIEW',
+            'action' => HistoryAction::RECORD_REVIEWED,
             'reason' => 'Factory test change',
         ];
     }

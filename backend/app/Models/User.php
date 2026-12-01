@@ -51,8 +51,8 @@ class User extends Authenticatable
         ];
     }
 
-    public function histories(): HasMany
+    public function historyEvents(): HasMany
     {
-        return $this->hasMany(History::class);
+        return $this->hasMany(HistoryEvent::class);
     }
 }
