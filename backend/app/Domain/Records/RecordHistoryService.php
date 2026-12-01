@@ -4,8 +4,10 @@ namespace App\Domain\Records;
 
 use App\Domain\Shared\History\CanonicalValue;
 use App\Domain\Shared\History\SnapshotDiff;
+use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
-use App\Models\History;
+use App\Models\HistoryChange;
+use App\Models\HistoryEvent;
 use App\Models\Record;
 
 class RecordHistoryService
@@ -75,74 +77,56 @@ class RecordHistoryService
     }
 
     /**
-     * Write one History row per changed field.
+     * Write one HistoryEvent for a human action on the record, with its
+     * field changes in the given order (SPEC 31). The caller puts the `status`
+     * change first when there is one. Must run inside the caller's transaction.
      *
-     * @param  array<string, string|null>  $previous
-     * @param  array<string, string|null>  $current
-     * @return list<array{field_name: string, previous_value: string|null, new_value: string|null}>
+     * @param  list<array{field_name: string, previous_value: string|null, new_value: string|null}>  $changes
      */
-    public function writeFieldChanges(
+    public function writeEvent(
         Record $record,
-        array $previous,
-        array $current,
+        HistoryAction $action,
         int $userId,
         string $reason,
-    ): array {
-        $changes = $this->diff($previous, $current);
-
-        foreach ($changes as $change) {
-            $record->histories()->create([
-                'user_id' => $userId,
-                'field_name' => $change['field_name'],
-                'previous_value' => $change['previous_value'],
-                'new_value' => $change['new_value'],
-                'reason' => $reason,
-            ]);
-        }
-
-        return $changes;
-    }
-
-    public function writeRecordCreated(
-        Record $record,
-        int $userId,
-        RecordStatus $newStatus,
-        string $reason,
-    ): History {
-        return $record->histories()->create([
+        array $changes = [],
+    ): HistoryEvent {
+        $event = $record->historyEvents()->create([
             'user_id' => $userId,
-            'field_name' => 'record_created',
-            'previous_value' => null,
-            'new_value' => $newStatus->value,
+            'action' => $action,
             'reason' => $reason,
         ]);
+
+        $event->changes()->createMany($changes);
+
+        return $event;
     }
 
-    public function writeRecordUpdated(Record $record, int $userId, string $reason): History
+    /**
+     * The `status` change of an event. `$previous` is null on creation.
+     *
+     * @return array{field_name: string, previous_value: string|null, new_value: string}
+     */
+    public function statusChange(?RecordStatus $previous, RecordStatus $new): array
     {
-        return $record->histories()->create([
-            'user_id' => $userId,
-            'field_name' => 'record_updated',
-            'previous_value' => null,
-            'new_value' => null,
-            'reason' => $reason,
-        ]);
+        return [
+            'field_name' => 'status',
+            'previous_value' => $previous?->value,
+            'new_value' => $new->value,
+        ];
     }
 
-    public function writeStatusChange(
-        Record $record,
-        RecordStatus $previousStatus,
-        RecordStatus $newStatus,
-        int $userId,
-        string $reason,
-    ): History {
-        return $record->histories()->create([
-            'user_id' => $userId,
-            'field_name' => 'status',
-            'previous_value' => $previousStatus->value,
-            'new_value' => $newStatus->value,
-            'reason' => $reason,
-        ]);
+    /**
+     * Whether the record was CONFIRMED at some point: some change of its
+     * history set `status` to CONFIRMED (manual creation, confirmation).
+     * Call it inside the transaction, with the Record locked.
+     */
+    public function hasBeenConfirmed(Record $record): bool
+    {
+        return HistoryChange::query()
+            ->where('field_name', 'status')
+            ->where('new_value', RecordStatus::CONFIRMED->value)
+            ->whereHas('event', fn ($query) => $query->where('record_id', $record->id))
+            ->exists();
     }
 
     /**

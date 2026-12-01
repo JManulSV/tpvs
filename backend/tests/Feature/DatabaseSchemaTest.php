@@ -6,13 +6,15 @@ use App\Models\AiProcessing;
 use App\Models\Company;
 use App\Models\Delivery;
 use App\Models\DeliveryCashDenomination;
-use App\Models\History;
+use App\Models\HistoryChange;
+use App\Models\HistoryEvent;
 use App\Models\Image;
 use App\Models\Record;
 use App\Models\RecordDetail;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class DatabaseSchemaTest extends TestCase
@@ -32,12 +34,12 @@ class DatabaseSchemaTest extends TestCase
         $processing = AiProcessing::factory()->for($image)->create();
         $delivery = Delivery::factory()->for($record)->create();
         $denomination = DeliveryCashDenomination::factory()->for($delivery)->create();
-        $history = History::factory()->for($record)->for($user)->create([
-            'record_detail_id' => $details->first()->id,
+        $event = HistoryEvent::factory()->for($record)->for($user)->create([
             'delivery_id' => $delivery->id,
         ]);
+        $change = HistoryChange::factory()->for($event, 'event')->create();
 
-        $record->load('company', 'details', 'image.aiProcessing', 'delivery.cashDenominations', 'histories');
+        $record->load('company', 'details', 'image.aiProcessing', 'delivery.cashDenominations', 'historyEvents.changes');
 
         $this->assertTrue($record->company->is($company));
         $this->assertCount(2, $record->details);
@@ -48,10 +50,84 @@ class DatabaseSchemaTest extends TestCase
         $this->assertTrue($record->image->aiProcessing->is($processing));
         $this->assertTrue($record->delivery->is($delivery));
         $this->assertTrue($record->delivery->cashDenominations->first()->is($denomination));
-        $this->assertTrue($record->histories->first()->is($history));
-        $this->assertTrue($history->user->is($user));
-        $this->assertTrue($history->recordDetail->is($details->first()));
-        $this->assertTrue($history->delivery->is($delivery));
+        $this->assertTrue($record->historyEvents->first()->is($event));
+        $this->assertTrue($record->historyEvents->first()->changes->first()->is($change));
+        $this->assertTrue($event->user->is($user));
+        $this->assertTrue($event->delivery->is($delivery));
+        $this->assertTrue($user->historyEvents->first()->is($event));
+        $this->assertTrue($delivery->historyEvents->first()->is($event));
+        $this->assertTrue($change->event->is($event));
+    }
+
+    public function test_history_is_split_into_events_and_changes(): void
+    {
+        $this->assertFalse(Schema::hasTable('histories'));
+
+        $this->assertEqualsCanonicalizing(
+            ['id', 'record_id', 'delivery_id', 'user_id', 'action', 'reason', 'created_at'],
+            Schema::getColumnListing('history_events'),
+        );
+        $this->assertEqualsCanonicalizing(
+            ['id', 'history_event_id', 'field_name', 'previous_value', 'new_value'],
+            Schema::getColumnListing('history_changes'),
+        );
+    }
+
+    public function test_history_tables_have_the_expected_foreign_keys(): void
+    {
+        $this->assertEqualsCanonicalizing([
+            ['record_id', 'records', 'restrict'],
+            ['delivery_id', 'deliveries', 'restrict'],
+            ['user_id', 'users', 'restrict'],
+        ], $this->foreignKeys('history_events'));
+
+        $this->assertEqualsCanonicalizing([
+            ['history_event_id', 'history_events', 'cascade'],
+        ], $this->foreignKeys('history_changes'));
+    }
+
+    public function test_history_tables_have_the_expected_indexes(): void
+    {
+        $this->assertEqualsCanonicalizing(
+            [['id'], ['record_id'], ['delivery_id'], ['user_id'], ['action'], ['created_at']],
+            array_column(Schema::getIndexes('history_events'), 'columns'),
+        );
+        $this->assertEqualsCanonicalizing(
+            [['id'], ['history_event_id']],
+            array_column(Schema::getIndexes('history_changes'), 'columns'),
+        );
+    }
+
+    public function test_history_event_columns_are_required_except_delivery(): void
+    {
+        $nullable = collect(Schema::getColumns('history_events'))->pluck('nullable', 'name');
+
+        $this->assertFalse($nullable['record_id']);
+        $this->assertTrue($nullable['delivery_id']);
+        $this->assertFalse($nullable['user_id']);
+        $this->assertFalse($nullable['action']);
+        $this->assertFalse($nullable['reason']);
+        $this->assertFalse($nullable['created_at']);
+        $this->assertFalse(collect(Schema::getColumns('history_changes'))->pluck('nullable', 'name')['history_event_id']);
+    }
+
+    public function test_deleting_a_history_event_deletes_its_changes(): void
+    {
+        $event = HistoryEvent::factory()->create();
+        HistoryChange::factory()->for($event, 'event')->count(2)->create();
+
+        $event->delete();
+
+        $this->assertSame(0, HistoryChange::query()->count());
+    }
+
+    public function test_a_record_with_history_events_cannot_be_deleted(): void
+    {
+        $event = HistoryEvent::factory()->create();
+
+        $this->expectException(QueryException::class);
+
+        $event->record->delete();
     }
 
     public function test_a_record_cannot_have_more_than_one_active_image(): void
@@ -166,5 +242,16 @@ class DatabaseSchemaTest extends TestCase
         $this->expectException(QueryException::class);
 
         Delivery::factory()->create(['cash_amount' => '-0.01']);
+    }
+
+    /**
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    private function foreignKeys(string $table): array
+    {
+        return array_map(
+            fn (array $key) => [implode(',', $key['columns']), $key['foreign_table'], $key['on_delete']],
+            Schema::getForeignKeys($table),
+        );
     }
 }
