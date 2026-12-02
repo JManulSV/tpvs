@@ -2,13 +2,17 @@
 
 namespace App\Http\Resources;
 
-use App\Models\History;
+use App\Models\HistoryEvent;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin History */
-class HistoryResource extends JsonResource
+/**
+ * One human action on a record or its delivery, with its field changes (SPEC 31).
+ *
+ * @mixin HistoryEvent
+ */
+class HistoryEventResource extends JsonResource
 {
     /**
      * @return array<string, mixed>
@@ -17,16 +21,16 @@ class HistoryResource extends JsonResource
     {
         return [
             'id' => $this->getKey(),
-            'field_name' => $this->field_name,
-            'previous_value' => $this->previous_value,
-            'new_value' => $this->new_value,
+            'action' => $this->action->value,
             'reason' => $this->reason,
             'created_at' => $this->created_at?->toISOString(),
+            'delivery_id' => $this->delivery_id,
             'user' => $this->whenLoaded('user', static fn (User $user): array => [
                 'id' => $user->getKey(),
                 'name' => $user->name,
                 'email' => $user->email,
             ]),
+            'changes' => HistoryChangeResource::collection($this->whenLoaded('changes')),
         ];
     }
 }

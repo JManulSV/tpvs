@@ -3,15 +3,17 @@
 namespace Tests\Unit;
 
 use App\Domain\Deliveries\DeliveryHistoryService;
+use App\Enums\HistoryAction;
 use App\Models\Delivery;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class DeliveryHistoryServiceTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_snapshot_canonicalizes_delivery_fields_and_sorts_denominations(): void
     {
@@ -100,62 +102,31 @@ class DeliveryHistoryServiceTest extends TestCase
         ));
     }
 
-    public function test_write_field_changes_creates_one_history_row_per_changed_field_with_delivery_id(): void
+    public function test_update_writes_one_event_with_the_changed_fields_and_the_delivery_id(): void
     {
         $record = Record::factory()->create();
         $user = User::factory()->create();
-        $delivery = Delivery::factory()->for($record)->create();
+        $delivery = Delivery::factory()->for($record)->create(['delivery_date' => '2026-09-19']);
+        $delivery->cashDenominations()->create(['value' => '1000.00', 'quantity' => 6]);
+        $delivery->cashDenominations()->create(['value' => '500.00', 'quantity' => 2]);
+        $before = [
+            ...$this->service()->snapshot($delivery),
+            'delivery_date' => '2026-09-18',
+            'denominations[1000.00]' => '5',
+        ];
+        unset($before['denominations[500.00]']);
 
-        $changes = $this->service()->writeFieldChanges(
-            $delivery,
-            [
-                'delivery_date' => '2026-09-18',
-                'denominations[1000.00]' => '5',
-            ],
-            [
-                'delivery_date' => '2026-09-19',
-                'denominations[1000.00]' => '6',
-                'denominations[500.00]' => '2',
-            ],
-            $user->id,
-            'Preparación de entrega actualizada',
-        );
+        $event = $this->service()->writeDeliveryUpdated($delivery, $before, $user->id);
 
-        $this->assertCount(3, $changes);
-        $this->assertDatabaseCount('histories', 3);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'record_detail_id' => null,
-            'delivery_id' => $delivery->id,
-            'user_id' => $user->id,
-            'field_name' => 'delivery_date',
-            'previous_value' => '2026-09-18',
-            'new_value' => '2026-09-19',
-            'reason' => 'Preparación de entrega actualizada',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'record_detail_id' => null,
-            'delivery_id' => $delivery->id,
-            'user_id' => $user->id,
-            'field_name' => 'denominations[1000.00]',
-            'previous_value' => '5',
-            'new_value' => '6',
-            'reason' => 'Preparación de entrega actualizada',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'record_detail_id' => null,
-            'delivery_id' => $delivery->id,
-            'user_id' => $user->id,
-            'field_name' => 'denominations[500.00]',
-            'previous_value' => null,
-            'new_value' => '2',
-            'reason' => 'Preparación de entrega actualizada',
-        ]);
+        $this->assertNotNull($event);
+        $this->assertSingleHistoryEvent($record, HistoryAction::DELIVERY_UPDATED, 'Preparación de entrega actualizada', [
+            ['delivery_date', '2026-09-18', '2026-09-19'],
+            ['denominations[1000.00]', '5', '6'],
+            ['denominations[500.00]', null, '2'],
+        ], $user->id, $delivery->id);
     }
 
-    public function test_creation_writes_a_row_for_every_persisted_field(): void
+    public function test_creation_writes_one_event_with_a_change_for_every_persisted_field(): void
     {
         $record = Record::factory()->create();
         $user = User::factory()->create();
@@ -164,55 +135,54 @@ class DeliveryHistoryServiceTest extends TestCase
             'delivered_by_name' => 'Maria Lopez',
             'received_by_name' => 'Juan Perez',
             'prepared_return_amount' => '9800.00',
+            'requested_cash_amount' => '5000.00',
+            'cash_commission_percentage' => '0.00',
         ]);
         $delivery->cashDenominations()->create(['value' => '1000.00', 'quantity' => 5]);
 
-        $changes = $this->service()->writeFieldChanges(
-            $delivery,
-            [],
-            $this->service()->snapshot($delivery),
-            $user->id,
-            'Preparación de entrega creada',
-        );
+        $this->service()->writeDeliveryCreated($delivery, $user->id);
 
-        $this->assertCount(7, $changes);
-        $this->assertDatabaseCount('histories', 7);
-        $this->assertDatabaseHas('histories', [
-            'delivery_id' => $delivery->id,
-            'field_name' => 'delivered_by_name',
-            'previous_value' => null,
-            'new_value' => 'Maria Lopez',
-            'reason' => 'Preparación de entrega creada',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'delivery_id' => $delivery->id,
-            'field_name' => 'denominations[1000.00]',
-            'previous_value' => null,
-            'new_value' => '5',
-            'reason' => 'Preparación de entrega creada',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::DELIVERY_CREATED, 'Preparación de entrega creada', [
+            ['delivery_date', null, '2026-09-18'],
+            ['delivered_by_name', null, 'Maria Lopez'],
+            ['received_by_name', null, 'Juan Perez'],
+            ['prepared_return_amount', null, '9800.00'],
+            ['requested_cash_amount', null, '5000.00'],
+            ['cash_commission_percentage', null, '0.00'],
+            ['denominations[1000.00]', null, '5'],
+        ], $user->id, $delivery->id);
     }
 
-    public function test_write_field_changes_does_not_create_rows_without_differences(): void
+    public function test_update_without_differences_writes_nothing(): void
     {
-        $record = Record::factory()->create();
-        $user = User::factory()->create();
-        $delivery = Delivery::factory()->for($record)->create();
-        $snapshot = [
-            'delivery_date' => '2026-09-18',
-            'denominations[1000.00]' => '5',
-        ];
+        $delivery = Delivery::factory()->create();
+        $delivery->cashDenominations()->create(['value' => '1000.00', 'quantity' => 5]);
 
-        $changes = $this->service()->writeFieldChanges(
+        $event = $this->service()->writeDeliveryUpdated(
             $delivery,
-            $snapshot,
-            $snapshot,
-            $user->id,
-            'Sin cambios',
+            $this->service()->snapshot($delivery),
+            User::factory()->create()->id,
         );
 
-        $this->assertSame([], $changes);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNull($event);
+        $this->assertNoHistoryWritten();
+    }
+
+    public function test_document_generated_is_an_event_without_changes(): void
+    {
+        $delivery = Delivery::factory()->create();
+        $user = User::factory()->create();
+
+        $this->service()->writeDocumentGenerated($delivery, $user->id);
+
+        $this->assertSingleHistoryEvent(
+            $delivery->record,
+            HistoryAction::DOCUMENT_GENERATED,
+            'Documento Word generado',
+            [],
+            $user->id,
+            $delivery->id,
+        );
     }
 
     private function service(): DeliveryHistoryService

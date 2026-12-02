@@ -41,4 +41,4 @@ Create a new document only if a SPEC or the regular workflow will read it. Other
 - Only confirmed records enter official reports.
 - Cash preparation is centralized in `Delivery` and `DeliveryCashDenomination`.
 - Excel and Word are outputs, not sources of truth.
-- History is preserved in `History`.
+- History is preserved as events with their field changes (`history_events`, `history_changes`).

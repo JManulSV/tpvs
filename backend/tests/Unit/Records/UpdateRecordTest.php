@@ -4,16 +4,18 @@ namespace Tests\Unit\Records;
 
 use App\Domain\Records\Actions\UpdateRecord;
 use App\Domain\Records\Exceptions\RecordUpdateBlocked;
+use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
 use App\Models\Company;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class UpdateRecordTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_editing_a_confirmed_record_replaces_details_and_returns_it_to_review(): void
     {
@@ -30,13 +32,10 @@ class UpdateRecordTest extends TestCase
             'commission' => '200.00',
             'return_amount' => '1800.00',
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::CONFIRMED->value,
-            'new_value' => RecordStatus::NEEDS_REVIEW->value,
-            'reason' => 'Corrección de ingreso',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, 'Corrección de ingreso', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['details[1].income', '1000.00', '2000.00'],
+        ], $user->id);
     }
 
     public function test_a_confirmed_record_without_changes_is_blocked_and_untouched(): void
@@ -53,7 +52,7 @@ class UpdateRecordTest extends TestCase
         }
 
         $this->assertSame(RecordStatus::CONFIRMED, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_a_canceled_record_cannot_be_updated(): void

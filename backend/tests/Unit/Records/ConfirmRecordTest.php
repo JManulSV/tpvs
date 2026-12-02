@@ -4,16 +4,18 @@ namespace Tests\Unit\Records;
 
 use App\Domain\Records\Actions\ConfirmRecord;
 use App\Domain\Records\Exceptions\RecordConfirmationBlocked;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class ConfirmRecordTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_a_valid_record_in_review_is_confirmed_with_history(): void
     {
@@ -23,13 +25,9 @@ class ConfirmRecordTest extends TestCase
         $confirmed = app(ConfirmRecord::class)->handle($record, $user->id);
 
         $this->assertSame(RecordStatus::CONFIRMED, $confirmed->status);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'previous_value' => RecordStatus::NEEDS_REVIEW->value,
-            'new_value' => RecordStatus::CONFIRMED->value,
-            'reason' => 'Registro manual confirmado',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CONFIRMED, 'Registro manual confirmado', [
+            ['status', RecordStatus::NEEDS_REVIEW->value, RecordStatus::CONFIRMED->value],
+        ], $user->id);
     }
 
     public function test_inconsistent_stored_calculations_block_confirmation(): void
@@ -45,7 +43,7 @@ class ConfirmRecordTest extends TestCase
         }
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_a_record_without_a_commission_percentage_is_blocked(): void

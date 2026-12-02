@@ -15,9 +15,9 @@ use App\Http\Requests\Records\IndexRecordHistoryRequest;
 use App\Http\Requests\Records\IndexRecordsRequest;
 use App\Http\Requests\Records\StoreRecordRequest;
 use App\Http\Requests\Records\UpdateRecordRequest;
-use App\Http\Resources\HistoryResource;
+use App\Http\Resources\HistoryEventResource;
 use App\Http\Resources\RecordResource;
-use App\Models\History;
+use App\Models\HistoryEvent;
 use App\Models\Record;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -56,15 +56,16 @@ class RecordController extends Controller
     {
         $filters = $request->validated();
 
-        $history = History::query()
-            ->with('user')
+        // One item per event (SPEC 31): the record's own and its delivery's.
+        $events = HistoryEvent::query()
+            ->with(['user', 'changes'])
             ->where('record_id', $record->getKey())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($filters['per_page'] ?? 50)
             ->appends($filters);
 
-        return HistoryResource::collection($history);
+        return HistoryEventResource::collection($events);
     }
 
     public function show(Record $record): RecordResource

@@ -3,23 +3,26 @@
 namespace Tests\Feature\Records;
 
 use App\Enums\AiProcessingStatus;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
 use App\Models\Company;
-use App\Models\History;
+use App\Models\HistoryChange;
 use App\Models\Image;
+use App\Models\Record;
 use App\Models\RecordDetail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\BuildsManualRecords;
 use Tests\TestCase;
 
 class UpdateRecordTest extends TestCase
 {
-    use BuildsManualRecords, RefreshDatabase;
+    use AssertsHistoryEvents, BuildsManualRecords, RefreshDatabase;
 
     public function test_editor_can_replace_manual_needs_review_record_and_logs_field_history(): void
     {
@@ -65,53 +68,20 @@ class UpdateRecordTest extends TestCase
         $this->assertDatabaseCount('record_details', 2);
         $this->assertDatabaseHas('record_details', ['record_id' => $record->id, 'order' => 1, 'bank' => 'BBVA']);
         $this->assertDatabaseHas('record_details', ['record_id' => $record->id, 'order' => 2, 'bank' => 'Banorte']);
-        $this->assertDatabaseMissing('histories', [
-            'record_id' => $record->id,
-            'field_name' => 'record_updated',
+        // One event for the whole save, never confirmed: a review (SPEC 31).
+        $event = $this->assertOnlyHistoryEvent($record, HistoryAction::RECORD_REVIEWED, 'Se corrigieron importes y afiliación/banco', $editor->id);
+        $this->assertNull($event->delivery_id);
+        $this->assertEventHasChanges($event, [
+            ['company', $record->company->name, $newCompany->name],
+            ['commission_percentage', '5.00', '10.00'],
+            ['details[1].bank', 'LUUM', 'BBVA'],
+            ['details[1].income', '100.00', '200.00'],
+            ['details[2].order', null, '2'],
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'company',
-            'previous_value' => $record->company->name,
-            'new_value' => $newCompany->name,
-            'reason' => 'Se corrigieron importes y afiliación/banco',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'commission_percentage',
-            'previous_value' => '5.00',
-            'new_value' => '10.00',
-            'reason' => 'Se corrigieron importes y afiliación/banco',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[1].bank',
-            'previous_value' => 'LUUM',
-            'new_value' => 'BBVA',
-            'reason' => 'Se corrigieron importes y afiliación/banco',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[1].income',
-            'previous_value' => '100.00',
-            'new_value' => '200.00',
-            'reason' => 'Se corrigieron importes y afiliación/banco',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[2].order',
-            'previous_value' => null,
-            'new_value' => '2',
-            'reason' => 'Se corrigieron importes y afiliación/banco',
-        ]);
+        $this->assertEventLacksFields($event, ['status', 'record_updated']);
     }
 
-    public function test_manual_needs_review_update_without_changes_logs_single_record_updated(): void
+    public function test_manual_needs_review_update_without_changes_logs_a_review_event_without_changes(): void
     {
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $record = $this->createRecordWithDetails(null, [
@@ -130,15 +100,7 @@ class UpdateRecordTest extends TestCase
             ->assertJsonPath('data.status', RecordStatus::NEEDS_REVIEW->value)
             ->assertJsonPath('data.details.0.affiliation', 'AFF-123');
 
-        $this->assertDatabaseCount('histories', 1);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'record_updated',
-            'previous_value' => null,
-            'new_value' => null,
-            'reason' => 'Sin cambios relevantes',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REVIEWED, 'Sin cambios relevantes', [], $editor->id);
         $this->assertDatabaseCount('record_details', 1);
     }
 
@@ -168,34 +130,13 @@ class UpdateRecordTest extends TestCase
             ->assertJsonPath('data.details.0.affiliation', 'AFF-123');
 
         $this->assertDatabaseCount('record_details', 1);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[2].order',
-            'previous_value' => '2',
-            'new_value' => null,
-            'reason' => 'Se eliminó un movimiento',
+        $event = $this->assertOnlyHistoryEvent($record, HistoryAction::RECORD_REVIEWED, 'Se eliminó un movimiento', $editor->id);
+        $this->assertEventHasChanges($event, [
+            ['details[2].order', '2', null],
+            ['details[2].income', '50.00', null],
+            ['details[2].affiliation', 'AFF-REMOVED', null],
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[2].income',
-            'previous_value' => '50.00',
-            'new_value' => null,
-            'reason' => 'Se eliminó un movimiento',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[2].affiliation',
-            'previous_value' => 'AFF-REMOVED',
-            'new_value' => null,
-            'reason' => 'Se eliminó un movimiento',
-        ]);
-        $this->assertDatabaseMissing('histories', [
-            'record_id' => $record->id,
-            'field_name' => 'details[1].income',
-        ]);
+        $this->assertEventLacksFields($event, ['details[1].income']);
     }
 
     public function test_editor_can_reopen_confirmed_record_and_logs_status_and_field_changes(): void
@@ -228,33 +169,23 @@ class UpdateRecordTest extends TestCase
             'commission' => '6.00',
             'return_amount' => '114.00',
         ]);
-        // The derived commission and return never get their own events.
-        foreach (['commission', 'return_amount', 'details[1].commission', 'details[1].return_amount'] as $derived) {
-            $this->assertDatabaseMissing('histories', ['record_id' => $record->id, 'field_name' => $derived]);
-        }
-        foreach ([
-            ['field_name' => 'details[1].income', 'previous_value' => '100.00', 'new_value' => '120.00'],
-            ['field_name' => 'status', 'previous_value' => RecordStatus::CONFIRMED->value, 'new_value' => RecordStatus::NEEDS_REVIEW->value],
-        ] as $expected) {
-            $this->assertDatabaseHas('histories', [
-                'record_id' => $record->id,
-                'user_id' => $editor->id,
-                'reason' => 'Se corrigió el ingreso',
-            ] + $expected);
-        }
+        // One event: the status change first, then the field changes (SPEC 31).
+        // The derived commission and return never get their own changes.
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, 'Se corrigió el ingreso', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['details[1].income', '100.00', '120.00'],
+        ], $editor->id);
 
         $this->actingAs($editor, 'web')
             ->postJson('/api/records/'.$record->id.'/confirm', [])
             ->assertOk()
             ->assertJsonPath('data.status', RecordStatus::CONFIRMED->value);
 
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::NEEDS_REVIEW->value,
-            'new_value' => RecordStatus::CONFIRMED->value,
-            'reason' => 'Registro manual confirmado',
+        $confirmed = $this->latestHistoryEvent($record);
+        $this->assertSame(HistoryAction::RECORD_CONFIRMED, $confirmed->action);
+        $this->assertSame('Registro manual confirmado', $confirmed->reason);
+        $this->assertEventHasChanges($confirmed, [
+            ['status', RecordStatus::NEEDS_REVIEW->value, RecordStatus::CONFIRMED->value],
         ]);
     }
 
@@ -304,22 +235,10 @@ class UpdateRecordTest extends TestCase
         $this->assertSame($image->id, Image::query()->sole()->id);
         $this->assertSame($processing->id, AiProcessing::query()->sole()->id);
         $this->assertSame($processing->result, $processing->fresh()->result);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[1].bank',
-            'previous_value' => 'LUUM',
-            'new_value' => 'BBVA',
-            'reason' => 'Se corrigió el banco',
-        ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::CONFIRMED->value,
-            'new_value' => RecordStatus::NEEDS_REVIEW->value,
-            'reason' => 'Se corrigió el banco',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, 'Se corrigió el banco', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['details[1].bank', 'LUUM', 'BBVA'],
+        ], $editor->id);
     }
 
     public function test_reopening_confirmed_record_without_changes_is_rejected_without_writes(): void
@@ -350,7 +269,7 @@ class UpdateRecordTest extends TestCase
             'record_id' => $record->id,
             'income' => '100.00',
         ]);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_failed_history_write_rolls_back_confirmed_record_reopen(): void
@@ -367,7 +286,7 @@ class UpdateRecordTest extends TestCase
         $payload['details'][0]['income'] = '120.00';
         $payload['reason'] = 'Test rollback de reapertura';
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated history persistence failure.');
         });
 
@@ -376,7 +295,7 @@ class UpdateRecordTest extends TestCase
                 ->putJson('/api/records/'.$record->id, $payload)
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseHas('records', [
@@ -388,7 +307,7 @@ class UpdateRecordTest extends TestCase
             'record_id' => $record->id,
             'income' => '100.00',
         ]);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_editor_can_replace_image_needs_review_record_preserving_image_and_ai_evidence(): void
@@ -443,18 +362,16 @@ class UpdateRecordTest extends TestCase
         $this->assertSame($image->id, Image::query()->sole()->id);
         $this->assertSame($processing->id, AiProcessing::query()->sole()->id);
         $this->assertSame($processing->result, $processing->fresh()->result);
-        $this->assertDatabaseMissing('histories', [
-            'record_id' => $record->id,
-            'field_name' => 'record_updated',
+        // Several corrections over what the AI read, one review event (SPEC 31).
+        $event = $this->assertOnlyHistoryEvent($record, HistoryAction::RECORD_REVIEWED, 'Se corrigió el banco mal leído', $editor->id);
+        $this->assertEventHasChanges($event, [
+            ['company', $record->company->name, $newCompany->name],
+            ['commission_percentage', '5.00', '10.00'],
+            ['details[1].affiliation', 'AFF-12345', 'AFF-IMAGE-FIXED'],
+            ['details[1].bank', 'LUUM', 'BBVA'],
+            ['details[1].income', '100.00', '200.00'],
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'details[1].bank',
-            'previous_value' => 'LUUM',
-            'new_value' => 'BBVA',
-            'reason' => 'Se corrigió el banco mal leído',
-        ]);
+        $this->assertEventLacksFields($event, ['status']);
     }
 
     public function test_record_replacement_requires_authentication_and_editor_role(): void
@@ -469,7 +386,7 @@ class UpdateRecordTest extends TestCase
             ->putJson('/api/records/'.$record->id, $payload)
             ->assertForbidden();
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertDatabaseCount('record_details', 1);
     }
 
@@ -495,7 +412,7 @@ class UpdateRecordTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['reason']);
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertDatabaseCount('record_details', 1);
         $this->assertDatabaseHas('record_details', [
             'record_id' => $record->id,
@@ -517,7 +434,7 @@ class UpdateRecordTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['affiliation', 'branch']);
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertDatabaseCount('record_details', 1);
     }
 
@@ -534,7 +451,7 @@ class UpdateRecordTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['commission_percentage']);
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_record_replacement_rejects_legacy_and_derived_commission_fields(): void
@@ -566,7 +483,7 @@ class UpdateRecordTest extends TestCase
                 ->assertJsonValidationErrors(["details.0.{$field}"]);
         }
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_record_replacement_rejects_a_total_income_that_does_not_fit_the_record(): void
@@ -585,7 +502,7 @@ class UpdateRecordTest extends TestCase
             ->assertJsonValidationErrors(['details']);
 
         $this->assertDatabaseCount('record_details', 1);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_changing_only_the_percentage_recalculates_and_logs_the_percentage(): void
@@ -612,17 +529,10 @@ class UpdateRecordTest extends TestCase
             'commission' => '6.50',
             'return_amount' => '93.50',
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'commission_percentage',
-            'previous_value' => '5.00',
-            'new_value' => '6.50',
-            'reason' => 'Se corrigió el porcentaje',
-        ]);
-        foreach (['commission', 'return_amount'] as $derived) {
-            $this->assertDatabaseMissing('histories', ['record_id' => $record->id, 'field_name' => $derived]);
-        }
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, 'Se corrigió el porcentaje', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['commission_percentage', '5.00', '6.50'],
+        ], $editor->id);
     }
 
     public function test_records_in_blocked_states_cannot_be_replaced(): void
@@ -647,7 +557,7 @@ class UpdateRecordTest extends TestCase
                 ->assertJsonPath('details.reason', 'INVALID_STATE');
         }
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertDatabaseCount('record_details', 4);
     }
 
@@ -662,7 +572,7 @@ class UpdateRecordTest extends TestCase
         $payload['details'][0]['bank'] = 'Should roll back';
         $payload['reason'] = 'Test rollback';
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated history persistence failure.');
         });
 
@@ -671,7 +581,7 @@ class UpdateRecordTest extends TestCase
                 ->putJson('/api/records/'.$record->id, $payload)
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseCount('record_details', 1);
@@ -686,6 +596,101 @@ class UpdateRecordTest extends TestCase
             'commission' => '5.00',
             'return_amount' => '95.00',
         ]);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
+    }
+
+    public function test_an_image_record_reviewed_twice_before_confirmation_logs_two_review_events(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = $this->createRecordWithDetails(null, ['source' => RecordSource::IMAGE]);
+        Image::factory()->for($record)->create();
+
+        $first = $this->validManualRecordPayload($record->company_id, [['income' => '150.00']]);
+        $first['reason'] = 'Primera revisión';
+        $second = $this->validManualRecordPayload($record->company_id, [['income' => '175.00']]);
+        $second['reason'] = 'Segunda revisión';
+
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$record->id, $first)->assertOk();
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$record->id, $second)->assertOk();
+
+        $events = $this->historyEventsOf($record);
+        $this->assertCount(2, $events);
+        $this->assertSame(
+            [[HistoryAction::RECORD_REVIEWED->value, 'Primera revisión'], [HistoryAction::RECORD_REVIEWED->value, 'Segunda revisión']],
+            array_map(static fn (array $event): array => [$event[0], $event[1]], $events),
+        );
+        $this->assertContains(['details[1].income', '150.00', '175.00'], $events[1][2]);
+    }
+
+    public function test_correcting_a_reopened_manual_record_logs_record_corrected(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $company = Company::factory()->create();
+
+        // A manual record is born CONFIRMED: its record_created event already counts.
+        $recordId = $this->actingAs($editor, 'web')
+            ->postJson('/api/records', $this->validManualRecordPayload($company->id))
+            ->assertCreated()
+            ->json('data.id');
+        $record = Record::findOrFail($recordId);
+
+        $reopen = $this->validManualRecordPayload($company->id, [['income' => '120.00']]);
+        $reopen['reason'] = 'Se reabre por ingreso';
+        $correct = $this->validManualRecordPayload($company->id, [['income' => '130.00']]);
+        $correct['reason'] = 'Se corrige otra vez';
+        $unchanged = $correct;
+        $unchanged['reason'] = 'Guardado sin diferencias';
+
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$recordId, $reopen)->assertOk();
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$recordId, $correct)->assertOk();
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$recordId, $unchanged)->assertOk();
+
+        $this->assertSame([
+            [HistoryAction::RECORD_CREATED->value, 'Registro creado manualmente', [
+                ['status', null, RecordStatus::CONFIRMED->value],
+            ]],
+            [HistoryAction::RECORD_REOPENED->value, 'Se reabre por ingreso', [
+                ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+                ['details[1].income', '100.00', '120.00'],
+            ]],
+            [HistoryAction::RECORD_CORRECTED->value, 'Se corrige otra vez', [
+                ['details[1].income', '120.00', '130.00'],
+            ]],
+            [HistoryAction::RECORD_CORRECTED->value, 'Guardado sin diferencias', []],
+        ], $this->historyEventsOf($record));
+    }
+
+    public function test_correcting_a_reopened_image_record_after_confirmation_logs_record_corrected(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = $this->createRecordWithDetails(null, [
+            'source' => RecordSource::IMAGE,
+            'year' => 2026,
+            'week' => 38,
+            'week_start_date' => '2026-09-14',
+            'week_end_date' => '2026-09-20',
+        ], ['affiliation' => 'AFF-123']);
+        $image = Image::factory()->for($record)->create();
+        AiProcessing::factory()->for($image)->create(['status' => AiProcessingStatus::NEEDS_REVIEW]);
+
+        $review = $this->validManualRecordPayload($record->company_id);
+        $review['reason'] = 'Revisión de lo leído';
+        $reopen = $this->validManualRecordPayload($record->company_id, [['income' => '120.00']]);
+        $reopen['reason'] = 'Se reabre';
+        $correct = $this->validManualRecordPayload($record->company_id, [['income' => '140.00']]);
+        $correct['reason'] = 'Corrección posterior';
+
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$record->id, $review)->assertOk();
+        $this->actingAs($editor, 'web')->postJson('/api/records/'.$record->id.'/confirm', [])->assertOk();
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$record->id, $reopen)->assertOk();
+        $this->actingAs($editor, 'web')->putJson('/api/records/'.$record->id, $correct)->assertOk();
+
+        $this->assertSame([
+            HistoryAction::RECORD_REVIEWED->value,
+            HistoryAction::RECORD_CONFIRMED->value,
+            HistoryAction::RECORD_REOPENED->value,
+            HistoryAction::RECORD_CORRECTED->value,
+        ], array_column($this->historyEventsOf($record), 0));
+        $this->assertSame('Registro de imagen confirmado', $this->historyEventsOf($record)[1][1]);
     }
 }

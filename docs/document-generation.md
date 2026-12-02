@@ -27,7 +27,7 @@ Rules:
 - `EDITOR` and `VIEWER` may export.
 - PostgreSQL is the source of truth. Totals use decimal arithmetic and are converted to numbers only when a cell is written.
 - The Excel is not stored.
-- Exporting does not write `History`.
+- Exporting does not write history.
 - An empty result still returns a workbook with the four sheets and headers; `Resumen` shows only the `TOTAL` row at `0.00`.
 
 Order: companies by name; records by company name, `year`, `week`, `week_start_date`, and `id`; movements follow their record, then `RecordDetail.order`.
@@ -300,7 +300,7 @@ The format is `{INTEGER IN WORDS} PESOS {CC}/100 M.N.` in uppercase Spanish with
 
 ### History
 
-Each successful generation writes one `History` row with `field_name=document_generated`, `previous_value=null`, `new_value=null`, the reason `Documento Word generado`, `record_id`, `delivery_id`, and the authenticated user.
+Each successful generation writes one history event with `action=document_generated`, the reason `Documento Word generado`, `record_id`, `delivery_id`, the authenticated user, and no changes (SPEC 31).
 
 ## 5. Layout Rules
 

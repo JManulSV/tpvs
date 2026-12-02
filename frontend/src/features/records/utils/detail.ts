@@ -131,26 +131,19 @@ export function getDeliveryCardState(
   };
 }
 
-const deliveryFields = new Set([
-  "document_generated",
-  "delivery_date",
-  "delivered_by_name",
-  "received_by_name",
-  "prepared_return_amount",
-]);
+const deliveryActions = new Set(["delivery_created", "delivery_updated", "document_generated"]);
 
-export function getHistoryDotClass(fieldName: string, newValue: string | null): string {
-  if (fieldName === "record_created") return "bg-status-pending";
+/**
+ * Timeline dot for a history event (SPEC 31). `newStatus` is the new value of
+ * the event's `status` change, or null when the event has none.
+ */
+export function getHistoryDotClass(action: string, newStatus: string | null): string {
+  if (action === "record_created") return "bg-status-pending";
+  if (deliveryActions.has(action)) return "bg-status-processing";
 
-  if (fieldName === "status") {
-    if (newValue === "CONFIRMED") return "bg-status-confirmed";
-    if (newValue === "NEEDS_REVIEW") return "bg-status-needs-review";
-    if (newValue === "CANCELED") return "bg-status-canceled";
-  }
-
-  if (deliveryFields.has(fieldName) || fieldName.startsWith("denominations")) {
-    return "bg-status-processing";
-  }
+  if (newStatus === "CONFIRMED") return "bg-status-confirmed";
+  if (newStatus === "NEEDS_REVIEW") return "bg-status-needs-review";
+  if (newStatus === "CANCELED") return "bg-status-canceled";
 
   return "bg-accent-foreground";
 }

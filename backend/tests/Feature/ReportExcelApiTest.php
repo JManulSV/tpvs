@@ -7,7 +7,8 @@ use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Company;
 use App\Models\Delivery;
-use App\Models\History;
+use App\Models\HistoryChange;
+use App\Models\HistoryEvent;
 use App\Models\Record;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -209,12 +210,14 @@ class ReportExcelApiTest extends TestCase
     {
         $record = $this->record(Company::factory()->create(), [], ['100.00']);
         Delivery::factory()->create(['record_id' => $record->getKey(), 'prepared_return_amount' => '90.00']);
-        $histories = History::query()->count();
+        $events = HistoryEvent::query()->count();
+        $changes = HistoryChange::query()->count();
         $snapshot = json_encode(Record::query()->get()->toArray());
 
         $this->actingAs($this->user(), 'web')->get('/api/documents/excel?year=2026')->assertOk()->streamedContent();
 
-        $this->assertSame($histories, History::query()->count());
+        $this->assertSame($events, HistoryEvent::query()->count());
+        $this->assertSame($changes, HistoryChange::query()->count());
         $this->assertSame($snapshot, json_encode(Record::query()->get()->toArray()));
     }
 

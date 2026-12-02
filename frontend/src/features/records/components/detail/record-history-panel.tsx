@@ -1,11 +1,19 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { useRecordHistory } from "../../hooks/use-records";
+import type { RecordHistoryEntry } from "../../types";
 import { getHistoryDotClass } from "../../utils/detail";
-import { historyFieldLabel, historyValue } from "../../utils/history";
+import {
+  HISTORY_VISIBLE_CHANGES,
+  historyActionLabel,
+  historyEventNewStatus,
+  historyFieldLabel,
+  historyValue,
+  splitHistoryChanges,
+} from "../../utils/history";
 
 const PAGE_SIZE = 20;
 
@@ -21,6 +29,82 @@ function HistoryCard({ children }: { children: ReactNode }) {
       </div>
       {children}
     </section>
+  );
+}
+
+type HistoryEventViewProps = {
+  entry: RecordHistoryEntry;
+  isLast: boolean;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+};
+
+/**
+ * One event: its action, user, date and reason once, then its field changes.
+ * Past HISTORY_VISIBLE_CHANGES changes, the rest sit behind «Ver N más».
+ */
+export function HistoryEventView({ entry, isLast, expanded, onToggleExpanded }: HistoryEventViewProps) {
+  const changesId = useId();
+  const { visible, hiddenCount } = splitHistoryChanges(entry.changes, expanded);
+  const hasMore = entry.changes.length > HISTORY_VISIBLE_CHANGES;
+
+  return (
+    <li className="relative flex gap-3 pb-5 last:pb-0">
+      {!isLast && <span aria-hidden="true" className="absolute top-4 bottom-0 left-[5px] w-px bg-border" />}
+      <span
+        aria-hidden="true"
+        className={`relative mt-1 size-3 shrink-0 rounded-full ${getHistoryDotClass(entry.action, historyEventNewStatus(entry))}`}
+      />
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+          <p className="text-sm font-semibold">{historyActionLabel(entry.action)}</p>
+          <p className="text-xs/4 text-muted-foreground">
+            {entry.user.name} · {formatDateTime(entry.created_at)}
+          </p>
+        </div>
+        {entry.reason !== "" && <p className="text-sm text-muted-foreground">Motivo: {entry.reason}</p>}
+
+        {entry.changes.length > 0 && (
+          <ul className="space-y-0.5 pt-1" id={changesId}>
+            {visible.map((change, index) => (
+              <li className="text-sm tabular-nums break-words" key={`${change.field_name}-${index}`}>
+                <span className="font-medium">{historyFieldLabel(change.field_name)}:</span>{" "}
+                {historyValue(change.field_name, change.previous_value)} →{" "}
+                {historyValue(change.field_name, change.new_value)}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {hasMore && (
+          <Button
+            aria-controls={changesId}
+            aria-expanded={expanded}
+            className="-ml-2.5 min-h-11 md:min-h-8"
+            onClick={onToggleExpanded}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {expanded ? "Ver menos" : `Ver ${hiddenCount} más`}
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Starts collapsed on every load; the open state is not remembered (SPEC 31). */
+function HistoryEvent({ entry, isLast }: { entry: RecordHistoryEntry; isLast: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <HistoryEventView
+      entry={entry}
+      expanded={expanded}
+      isLast={isLast}
+      onToggleExpanded={() => setExpanded((current) => !current)}
+    />
   );
 }
 
@@ -66,30 +150,7 @@ export function RecordHistoryPanel({ recordId }: { recordId: number }) {
         <>
           <ol>
             {entries.map((entry, index) => (
-              <li className="relative flex gap-3 pb-5 last:pb-0" key={entry.id}>
-                {index < entries.length - 1 && (
-                  <span aria-hidden="true" className="absolute top-4 bottom-0 left-[5px] w-px bg-border" />
-                )}
-                <span
-                  aria-hidden="true"
-                  className={`relative mt-1 size-3 shrink-0 rounded-full ${getHistoryDotClass(entry.field_name, entry.new_value)}`}
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-                    <p className="text-sm font-semibold">{historyFieldLabel(entry.field_name)}</p>
-                    <p className="text-xs/4 text-muted-foreground">
-                      {entry.user.name} · {formatDateTime(entry.created_at)}
-                    </p>
-                  </div>
-                  <p className="text-sm tabular-nums break-words">
-                    {historyValue(entry.field_name, entry.previous_value)} →{" "}
-                    {historyValue(entry.field_name, entry.new_value)}
-                  </p>
-                  {entry.reason !== "" && (
-                    <p className="text-sm text-muted-foreground">Motivo: {entry.reason}</p>
-                  )}
-                </div>
-              </li>
+              <HistoryEvent entry={entry} isLast={index === entries.length - 1} key={entry.id} />
             ))}
           </ol>
 

@@ -19,11 +19,12 @@ use Illuminate\Contracts\Queue\Job as QueueJobContract;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class ProcessImageJobTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_usable_extraction_is_persisted_for_human_review_without_confirmation(): void
     {
@@ -57,7 +58,7 @@ class ProcessImageJobTest extends TestCase
         $this->assertArrayNotHasKey('document_number', $fresh->getAttributes());
         $this->assertArrayNotHasKey('completion_date', $fresh->getAttributes());
         $this->assertSame('private provider response', $processing->fresh()->result['raw_response']);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
 
         (new ProcessImageJob($processing->id))->handle(
             app(AIService::class),
@@ -104,7 +105,7 @@ class ProcessImageJobTest extends TestCase
         $this->assertSame(RecordStatus::ERROR, $record->fresh()->status);
         $this->assertSame(AiProcessingStatus::ERROR, $processing->fresh()->status);
         $this->assertDatabaseCount('record_details', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
         $this->assertSame('private provider response', $processing->fresh()->result['raw_response']);
     }
 

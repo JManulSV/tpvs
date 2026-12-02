@@ -3,22 +3,24 @@
 namespace Tests\Feature\Records;
 
 use App\Enums\AiProcessingStatus;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
-use App\Models\History;
+use App\Models\HistoryChange;
 use App\Models\Image;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\BuildsManualRecords;
 use Tests\TestCase;
 
 class CancelRecordTest extends TestCase
 {
-    use BuildsManualRecords, RefreshDatabase;
+    use AssertsHistoryEvents, BuildsManualRecords, RefreshDatabase;
 
     public function test_record_cancellation_requires_authentication_and_editor_role(): void
     {
@@ -35,7 +37,7 @@ class CancelRecordTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_editor_can_cancel_needs_review_record_and_preserves_image_and_ai_evidence(): void
@@ -74,14 +76,9 @@ class CancelRecordTest extends TestCase
             'id' => $record->id,
             'status' => RecordStatus::CANCELED->value,
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $editor->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::NEEDS_REVIEW->value,
-            'new_value' => RecordStatus::CANCELED->value,
-            'reason' => 'Cancelado por duplicado',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CANCELED, 'Cancelado por duplicado', [
+            ['status', RecordStatus::NEEDS_REVIEW->value, RecordStatus::CANCELED->value],
+        ], $editor->id);
         $this->assertDatabaseCount('images', 1);
         $this->assertDatabaseCount('ai_processings', 1);
         $this->assertSame($processing->result, $processing->fresh()->result);
@@ -106,13 +103,9 @@ class CancelRecordTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', RecordStatus::CANCELED->value);
 
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'field_name' => 'status',
-            'previous_value' => RecordStatus::ERROR->value,
-            'new_value' => RecordStatus::CANCELED->value,
-            'reason' => 'AI failed definitively',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CANCELED, 'AI failed definitively', [
+            ['status', RecordStatus::ERROR->value, RecordStatus::CANCELED->value],
+        ], $editor->id);
     }
 
     public function test_cancellation_rejects_other_states_without_writes(): void
@@ -139,7 +132,7 @@ class CancelRecordTest extends TestCase
             $this->assertSame($status, $record->fresh()->status);
         }
 
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_cancellation_requires_reason_and_rejects_client_control_fields(): void
@@ -167,7 +160,7 @@ class CancelRecordTest extends TestCase
             ->assertJsonValidationErrors(['source', 'status']);
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_failed_cancellation_history_write_rolls_back_status(): void
@@ -175,7 +168,7 @@ class CancelRecordTest extends TestCase
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $record = $this->createRecordWithDetails();
 
-        Event::listen('eloquent.creating: '.History::class, static function (): void {
+        Event::listen('eloquent.creating: '.HistoryChange::class, static function (): void {
             throw new \RuntimeException('Simulated history persistence failure.');
         });
 
@@ -186,13 +179,13 @@ class CancelRecordTest extends TestCase
                 ])
                 ->assertStatus(500);
         } finally {
-            Event::forget('eloquent.creating: '.History::class);
+            Event::forget('eloquent.creating: '.HistoryChange::class);
         }
 
         $this->assertDatabaseHas('records', [
             'id' => $record->id,
             'status' => RecordStatus::NEEDS_REVIEW->value,
         ]);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 }

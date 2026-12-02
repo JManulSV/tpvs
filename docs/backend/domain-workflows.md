@@ -35,14 +35,14 @@ Tests
 1. An Editor creates a manual Record with company, business year/week, period dates, one global `commission_percentage`, and one or more ordered movement inputs. Each movement includes its own affiliation, bank, and income.
 2. The backend validates that dates exist and that the start date is not after the end date. It does not impose ISO week rules or weekday boundaries. It also requires the percentage (0–100) and a total income no greater than `9999999999.99`.
 3. `RecordFinancials` calculates the commission once over the total income, using decimal arithmetic and `ROUND_HALF_UP`, then calculates the return as total income minus commission. There is no per-movement or fixed commission.
-4. A transaction persists the Record as `source=MANUAL`, `status=CONFIRMED` with its percentage, commission, and return, its RecordDetails, and a single History event (`record_created`, null to `CONFIRMED`, authenticated user, reason `Registro creado manualmente`). No Image, AIProcessing, or AI job is created.
-5. An Editor may replace the full aggregate while it is `MANUAL` in `NEEDS_REVIEW` or `CONFIRMED`. Replacement requires a reason and writes one field-level History row per changed field; a no-change `NEEDS_REVIEW` replacement writes `record_updated` with null values.
-6. A `CONFIRMED` replacement with changes additionally writes `status` `CONFIRMED -> NEEDS_REVIEW` and leaves the record in `NEEDS_REVIEW`; a no-change `CONFIRMED` replacement returns `422 RECORD_UPDATE_NO_CHANGES` and writes nothing. The Record, details, status event, and field diff are committed together under a row lock.
+4. A transaction persists the Record as `source=MANUAL`, `status=CONFIRMED` with its percentage, commission, and return, its RecordDetails, and a single history event (`record_created` with a `status` change from null to `CONFIRMED`, authenticated user, reason `Registro creado manualmente`). No Image, AIProcessing, or AI job is created.
+5. An Editor may replace the full aggregate while it is `MANUAL` in `NEEDS_REVIEW` or `CONFIRMED`. Replacement requires a reason and writes one history event with one change per changed field. In `NEEDS_REVIEW` the event is `record_corrected`, because a manual record was `CONFIRMED` at creation; with no differences it has no changes.
+6. A `CONFIRMED` replacement with changes writes a `record_reopened` event (the `status` change `CONFIRMED -> NEEDS_REVIEW` first, then the field diff) and leaves the record in `NEEDS_REVIEW`; a no-change `CONFIRMED` replacement returns `422 RECORD_UPDATE_NO_CHANGES` and writes nothing. The Record, details, and event are committed together under a row lock.
 7. The explicit confirmation endpoint remains for records that start in `NEEDS_REVIEW`, such as AI-assisted capture or a reopened confirmed record. It is not an extra step for valid first-time manual capture.
 
 **Failure behavior:** Invalid request or business input returns `422`; an unsupported source/state transition returns `409`; a Viewer mutation returns `403`. Create, replace, and confirmation leave no partial writes on failure.
 
-**Tests:** Verify Editor/Viewer authorization, business week values without ISO interpretation, custom valid date ranges, financial rounding over the total income (not per movement), the required percentage and prohibited legacy fields, the total-income limit, invalid input, recalculation and percentage/bank History on replacement, no Image/AIProcessing/job, atomic creation/history and replacement/history, and disallowed transitions.
+**Tests:** Verify Editor/Viewer authorization, business week values without ISO interpretation, custom valid date ranges, financial rounding over the total income (not per movement), the required percentage and prohibited legacy fields, the total-income limit, invalid input, recalculation and percentage/bank history changes on replacement, no Image/AIProcessing/job, atomic creation/history and replacement/history, and disallowed transitions.
 
 ## Image Record
 
@@ -52,7 +52,7 @@ Tests
 
 1. An authenticated Editor uploads one JPEG, PNG, or WebP image of at most 10 MiB to `POST /api/records/{record}/image`.
 2. Laravel validates file content and Record state, stores the file under a generated key on a private local disk, and transactionally associates the Image metadata with the Record.
-3. A manual Record may receive its image later. Upload alone does not change Record source/status, create `AIProcessing` or History, or dispatch a job.
+3. A manual Record may receive its image later. Upload alone does not change Record source/status, create `AIProcessing` or history, or dispatch a job.
 4. An authenticated Editor or Viewer retrieves the image bytes through `GET /api/records/{record}/image`; no public file URL is exposed.
 5. An Editor may replace an image only if it has no AI processing attempts. The old file is deleted after the new association commits.
 6. Canceled Records do not allow image upload, replacement, or viewing. A non-canceled Record without an image returns `404` on GET.
@@ -81,16 +81,16 @@ Tests
 1. An IMAGE Record reaches `NEEDS_REVIEW` after a usable extraction, or `ERROR` after a definitive failure.
 2. The Editor opens the Record, sees its status, authorized image, safe AI issues, and the currently persisted business data.
 3. To correct a `NEEDS_REVIEW` Record, the Editor submits the complete aggregate (`company_id`, business period, ordered movements, and a reason) through the existing replacement endpoint.
-4. Laravel rechecks state, validates the complete aggregate, recalculates financial values, replaces the details, and writes one field-level History row per changed field with the reason. A no-change replacement in `NEEDS_REVIEW` writes a single `record_updated` event with null values. `source`, `status`, Image, and `AIProcessing` remain unchanged.
-5. The Editor confirms a `NEEDS_REVIEW` Record only after backend validation succeeds. Confirmation transactionally sets `CONFIRMED` and writes the source-appropriate `status` History event. AI issues are review signals and do not block a complete, valid aggregate.
-6. The Editor may cancel a `NEEDS_REVIEW` or `ERROR` Record with a reason. Cancellation transactionally sets `CANCELED` and writes a `status` History event with the prior state and the reason. Image and AI evidence are preserved.
+4. Laravel rechecks state, validates the complete aggregate, recalculates financial values, replaces the details, and writes one event with the reason and one change per changed field: `record_reviewed` while the Record was never `CONFIRMED`, `record_corrected` after. A no-change replacement in `NEEDS_REVIEW` writes the same event with no changes. `source`, `status`, Image, and `AIProcessing` remain unchanged.
+5. The Editor confirms a `NEEDS_REVIEW` Record only after backend validation succeeds. Confirmation transactionally sets `CONFIRMED` and writes a `record_confirmed` event with the `status` change and the source-appropriate reason. AI issues are review signals and do not block a complete, valid aggregate.
+6. The Editor may cancel a `NEEDS_REVIEW` or `ERROR` Record with a reason. Cancellation transactionally sets `CANCELED` and writes a `record_canceled` event with the `status` change from the prior state and the reason. Image and AI evidence are preserved.
 7. For `ERROR`, the Editor may instead use the existing manual retry, which performs one provider call per request. Retry remains unavailable for other states.
-8. A `CONFIRMED` Record is not edited in place. The Editor replaces the aggregate with a reason; Laravel writes the field diff and `status` `CONFIRMED -> NEEDS_REVIEW` and leaves the Record in `NEEDS_REVIEW`. The Editor then confirms it again in a separate action. A no-change replacement is rejected with `422 RECORD_UPDATE_NO_CHANGES` and does not reopen the record.
+8. A `CONFIRMED` Record is not edited in place. The Editor replaces the aggregate with a reason; Laravel writes one `record_reopened` event with `status` `CONFIRMED -> NEEDS_REVIEW` and the field diff, and leaves the Record in `NEEDS_REVIEW`. The Editor then confirms it again in a separate action. A no-change replacement is rejected with `422 RECORD_UPDATE_NO_CHANGES` and does not reopen the record.
 9. The UI never auto-confirms, never treats AI output as financial authority, and disables actions that are not valid for the current role or state.
 
-**Database changes:** Record status, replaced `record_details`, and History rows for creation, correction, reopening, confirmation, or cancellation. Reopening and correction preserve `Image`, private files, and `AIProcessing`. No tables or migrations are added for history.
+**Database changes:** Record status, replaced `record_details`, and one history event with its changes for creation, correction, reopening, confirmation, or cancellation. Reopening and correction preserve `Image`, private files, and `AIProcessing`.
 
-**Transaction boundary:** Each creation, correction, reopening, confirmation, or cancellation locks/rechecks the Record where applicable and commits its Record/detail/status changes and History rows atomically. Any failure leaves the prior state intact.
+**Transaction boundary:** Each creation, correction, reopening, confirmation, or cancellation locks/rechecks the Record where applicable and commits its Record/detail/status changes and its history event atomically. Any failure leaves the prior state intact.
 
 **Authorization:** `EDITOR` only for correction, confirmation, cancellation, and retry. `VIEWER` may read the Record, its authorized image, and safe AI diagnostics.
 
@@ -102,36 +102,34 @@ Tests
 
 ## Record Change History
 
-**SPEC:** 10.
+**SPEC:** 10; grouped by event in SPEC 31.
 
-**Purpose:** Expose the human audit trail of a Record with user, reason, previous/new values, and timestamp.
+**Purpose:** Expose the human audit trail of a Record: one event per human action, with user, reason, action, timestamp, and its field changes.
 
 **Entry point:** `GET /api/records/{record}/history`.
+
+**Code:** `RecordController::history`, `HistoryEventResource`, `HistoryChangeResource`. Writers use `RecordHistoryService::writeEvent` and `DeliveryHistoryService`.
 
 **Preconditions:** The user is authenticated as `EDITOR` or `VIEWER`; the Record exists.
 
 **Workflow:**
 
-1. Laravel returns the Record's History rows ordered by `created_at` descending and `id` descending.
-2. `page` defaults to 1 and `per_page` defaults to 50 with a maximum of 100.
-3. Each item exposes `field_name`, canonical `previous_value`/`new_value`, `reason`, `created_at`, and the acting user's public identity.
-4. Creation events use `record_created`; corrections and reopenings use field-level names such as `company`, `week_end_date`, or `details[1].income`; confirmation and cancellation use `status`.
+1. Laravel paginates the Record's `history_events` (including delivery events) ordered by `created_at` descending and `id` descending, with `user` and `changes` eager loaded.
+2. `page` defaults to 1 and `per_page` defaults to 50 with a maximum of 100; both count events.
+3. Each event exposes `action`, `reason`, `created_at`, `delivery_id`, the acting user's public identity, and `changes` (`field_name`, canonical `previous_value`/`new_value`) in stored order.
+4. Actions are `record_created`, `record_reviewed`, `record_corrected`, `record_reopened`, `record_confirmed`, `record_canceled`, `delivery_created`, `delivery_updated`, and `document_generated`. Field names stay as before: `status`, `company`, `week_end_date`, `details[1].income`, `denominations[500.00]`, and so on.
 
-**Database changes:** None; the endpoint only reads existing `History` rows.
+**Database changes:** None; the endpoint only reads `history_events` and `history_changes`.
 
 **Transaction boundary:** Read-only.
 
 **Authorization:** `EDITOR` and `VIEWER` may read. Unauthenticated requests return `401`; missing Records return `404`; invalid pagination returns `422`.
 
-**Failure behavior:** No mutations and no partial reads. AIProcessing internals, raw provider responses, and private paths are never exposed.
-
-**Jobs or events:** None.
-
-**Tests:** Cover role access, pagination defaults and limits, ordering, response shape, 404/401/422, and absence of AI or private data.
+**Tests:** Cover role access, pagination by event, defaults and limits, event and change ordering, events without changes, delivery events, response shape, a query count that does not grow with events or changes, 404/401/422, and absence of AI or private data.
 
 ## Confirmation
 
-Confirmation requires an authorized human, valid business data, and the `NEEDS_REVIEW` state. The aggregate is revalidated before the state change. Confirmation must be transactional with its history entry. Both `MANUAL` and `IMAGE` records follow this rule; IMAGE records additionally require an active Image and complete business data. AI issues are review signals and do not block confirmation once backend validation passes. The History reason is source-appropriate: `Registro manual confirmado` for MANUAL and `Registro de imagen confirmado` for IMAGE.
+Confirmation requires an authorized human, valid business data, and the `NEEDS_REVIEW` state. The aggregate is revalidated before the state change. Confirmation must be transactional with its history entry. Both `MANUAL` and `IMAGE` records follow this rule; IMAGE records additionally require an active Image and complete business data. AI issues are review signals and do not block confirmation once backend validation passes. The `record_confirmed` event's reason is source-appropriate: `Registro manual confirmado` for MANUAL and `Registro de imagen confirmado` for IMAGE.
 
 ## Confirmed Record Changes
 
@@ -139,7 +137,7 @@ Confirmation requires an authorized human, valid business data, and the `NEEDS_R
 CONFIRMED -> NEEDS_REVIEW -> CONFIRMED
 ```
 
-A replacement of a `CONFIRMED` Record requires a different aggregate and a reason. Laravel writes one History row per modified field plus a `status` `CONFIRMED -> NEEDS_REVIEW` row in the same transaction, preserving `source`, Image, and `AIProcessing`. The Record remains in `NEEDS_REVIEW` until the Editor confirms it again. A no-change replacement returns `422 RECORD_UPDATE_NO_CHANGES`, keeps `CONFIRMED`, and writes no History.
+A replacement of a `CONFIRMED` Record requires a different aggregate and a reason. Laravel writes one `record_reopened` event in the same transaction, with the `status` change `CONFIRMED -> NEEDS_REVIEW` first and then one change per modified field, preserving `source`, Image, and `AIProcessing`. The Record remains in `NEEDS_REVIEW` until the Editor confirms it again. A no-change replacement returns `422 RECORD_UPDATE_NO_CHANGES`, keeps `CONFIRMED`, and writes no history.
 
 ## Delivery
 
@@ -160,22 +158,22 @@ A replacement of a `CONFIRMED` Record requires a different aggregate and a reaso
 3. Laravel validates the request shape, official denominations, positive quantities, and prohibited client fields. Zero-quantity rows are ignored; an empty breakdown remains valid only for a `0.00` return.
 4. In one transaction, Laravel locks the Record and any existing Delivery, rechecks that the Record is `CONFIRMED`, and reads the current return from `Record.return_amount`.
 5. Laravel compares gross cash with the current return in integer cents. It accepts a shortfall up to `$1.00` and any excess. A larger shortfall returns `409 DELIVERY_PREPARATION_BLOCKED` with `details.reason=CASH_MISMATCH` and the expected, cash, and difference amounts.
-6. On a valid preparation, Laravel creates the Delivery or updates the existing row in place, replaces its positive denominations, sets `prepared_return_amount` to the current return total, and writes field-level History with `delivery_id` and a fixed creation/update reason.
-7. If the resulting preparation is identical to the stored one, Laravel returns `200` without writing History or changing `updated_at`.
+6. On a valid preparation, Laravel creates the Delivery or updates the existing row in place, replaces its positive denominations, sets `prepared_return_amount` to the current return total, and writes one `delivery_created` or `delivery_updated` event with `delivery_id`, a fixed reason, and one change per field.
+7. If the resulting preparation is identical to the stored one, Laravel returns `200` without writing history or changing `updated_at`.
 8. If the Record return later changes, the existing Delivery remains associated with the Record. Reads report `is_stale=true`; the Editor updates the same Delivery once the Record is confirmed again, with gross cash within the save-time tolerance.
 9. Delivery preparation never changes the Record status, fields, movements, Image, or AIProcessing evidence. Word generation is a separate workflow (see Delivery Document) and requires an associated Image.
 
-**Database changes:** Creates or updates one `Delivery` row and its positive `DeliveryCashDenomination` rows; appends field-level `History` rows with `delivery_id`.
+**Database changes:** Creates or updates one `Delivery` row and its positive `DeliveryCashDenomination` rows; appends one history event with `delivery_id` and its changes.
 
-**Transaction boundary:** The Delivery, denomination replacement, and History rows commit atomically under a Record row lock. Any failure leaves the previous preparation intact.
+**Transaction boundary:** The Delivery, denomination replacement, and history event commit atomically under a Record row lock. Any failure leaves the previous preparation intact.
 
 **Authorization:** `EDITOR` and `VIEWER` may read; only `EDITOR` may create or update, and only for a `CONFIRMED` Record.
 
 **Failure behavior:** Invalid input returns `422`; an unsupported Record state or cash shortfall greater than `$1.00` returns `409` with `DELIVERY_PREPARATION_BLOCKED`; a Viewer mutation returns `403`; missing Records return `404`. No partial writes are allowed.
 
-**Jobs or events:** No jobs. Delivery changes produce History events only.
+**Jobs or events:** No jobs. Delivery changes produce history events only.
 
-**Tests:** Cover read access and null delivery, Editor/Viewer authorization, confirmed-only preparation, official denominations, zero quantities, empty breakdown for a zero return, duplicates, cash mismatch, stale updates, idempotent no-op, same-row updates, fixed-reason History with `delivery_id`, transactional rollback, and the absence of Record status changes.
+**Tests:** Cover read access and null delivery, Editor/Viewer authorization, confirmed-only preparation, official denominations, zero quantities, empty breakdown for a zero return, duplicates, cash mismatch, stale updates, idempotent no-op, same-row updates, fixed-reason history events with `delivery_id`, transactional rollback, and the absence of Record status changes.
 
 SPEC 14 verification also covers save-time tolerance boundaries, allowed excess cash, and preservation of the official `prepared_return_amount`.
 
@@ -198,12 +196,12 @@ SPEC 14 verification also covers save-time tolerance boundaries, allowed excess 
 3. Laravel checks that the Record is `CONFIRMED`, has an Image, the Delivery is not stale against the official return, the document amount is one of the three allowed choices, and gross cash reconciles against that amount. A shortfall greater than `$1.00` returns `CASH_MISMATCH`; an excess greater than `$1.00` without declared change returns `CHANGE_REQUIRED`. The private image file must be readable.
 4. `MoneyToWordsService` converts the selected document amount to `... PESOS CC/100 M.N.`.
 5. `DeliveryDocumentBuilder` builds the office format with PHPWord into a temporary file. A WebP image is converted to a temporary PNG; the original private file is never modified.
-6. Laravel writes one `document_generated` History row with `delivery_id` and commits.
+6. Laravel writes one `document_generated` event with `delivery_id` and no changes, and commits.
 7. Laravel streams the file as an attachment and deletes the temporary files.
 
-**Database changes:** One `History` row per successful generation. No Record, Delivery, denomination, or Image changes.
+**Database changes:** One `document_generated` event per successful generation. No Record, Delivery, denomination, or Image changes.
 
-**Transaction boundary:** Validation, construction, and the History row share one transaction. A blocked or failed generation writes nothing and removes temporary files.
+**Transaction boundary:** Validation, construction, and the event share one transaction. A blocked or failed generation writes nothing and removes temporary files.
 
 **Authorization:** Only `EDITOR` may generate. Viewers receive `403`.
 
@@ -211,7 +209,7 @@ SPEC 14 verification also covers save-time tolerance boundaries, allowed excess 
 
 **Jobs or events:** None. Generation is synchronous.
 
-**Tests:** Cover amount-in-words cases, Spanish date formatting, document content (text, 11 table rows, totals, signatures, image), JPEG/PNG/WebP insertion, response headers, temporary-file cleanup, Editor/Viewer/anonymous access, each blocking reason, History only on success, and the absence of data changes.
+**Tests:** Cover amount-in-words cases, Spanish date formatting, document content (text, 11 table rows, totals, signatures, image), JPEG/PNG/WebP insertion, response headers, temporary-file cleanup, Editor/Viewer/anonymous access, each blocking reason, the event only on success, and the absence of data changes.
 
 SPEC 14 coverage includes the three document amount options, transient customer-change declaration, `CASH_MISMATCH` and `CHANGE_REQUIRED`, and Word content for gross cash, adjusted amount, amount in words, and calculated change.
 
@@ -234,7 +232,7 @@ SPEC 14 coverage includes the three document amount options, transient customer-
 5. `ReportWorkbookBuilder` writes `Resumen`, `Registros`, `Detalles`, and `Efectivo` with PhpSpreadsheet into a temporary file.
 6. Laravel streams the file as an attachment named from the filters and deletes the temporary file.
 
-**Database changes:** None. Reports and exports are read-only; no `History` row is written.
+**Database changes:** None. Reports and exports are read-only; no history is written.
 
 **Transaction boundary:** None. Both operations are read-only.
 
@@ -244,4 +242,4 @@ SPEC 14 coverage includes the three document amount options, transient customer-
 
 **Jobs or events:** None. Generation is synchronous.
 
-**Tests:** Cover inclusion by status, the month rule for weeks that cross months, filter combinations, ordering, decimal precision, totals independent of pagination, `422` validation, Editor/Viewer/anonymous access, workbook sheets, headers, rows, number and date formats, the `Resumen` total matching the API, the cash columns and `Desactualizada` flag, an empty workbook, response headers, file names, temporary-file cleanup, and the absence of `History`.
+**Tests:** Cover inclusion by status, the month rule for weeks that cross months, filter combinations, ordering, decimal precision, totals independent of pagination, `422` validation, Editor/Viewer/anonymous access, workbook sheets, headers, rows, number and date formats, the `Resumen` total matching the API, the cash columns and `Desactualizada` flag, an empty workbook, response headers, file names, temporary-file cleanup, and that no history is written.

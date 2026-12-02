@@ -3,6 +3,7 @@
 namespace Tests\Unit\Records;
 
 use App\Domain\Records\Actions\CreateManualRecord;
+use App\Enums\HistoryAction;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Models\Company;
@@ -10,11 +11,12 @@ use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\TestCase;
 
 class CreateManualRecordTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssertsHistoryEvents, RefreshDatabase;
 
     public function test_it_creates_a_confirmed_manual_record_with_calculated_totals_and_history(): void
     {
@@ -39,11 +41,9 @@ class CreateManualRecordTest extends TestCase
             'income' => '1000.00',
             'order' => 1,
         ]);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'user_id' => $user->id,
-            'reason' => 'Registro creado manualmente',
-        ]);
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_CREATED, 'Registro creado manualmente', [
+            ['status', null, RecordStatus::CONFIRMED->value],
+        ], $user->id);
     }
 
     public function test_invalid_business_data_creates_nothing(): void
@@ -60,7 +60,7 @@ class CreateManualRecordTest extends TestCase
         }
 
         $this->assertSame(0, Record::query()->count());
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     /** @return array<string, mixed> */

@@ -6,6 +6,7 @@ use App\Domain\Records\BusinessValidator;
 use App\Domain\Records\Exceptions\RecordUpdateBlocked;
 use App\Domain\Records\RecordFinancials;
 use App\Domain\Records\RecordHistoryService;
+use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
 use App\Models\Company;
 use App\Models\Record;
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Replace a record's header and movements. Editing a CONFIRMED record sends it
- * back to NEEDS_REVIEW and requires at least one real change.
+ * back to NEEDS_REVIEW and requires at least one real change. Every save writes
+ * one HistoryEvent (SPEC 31): record_reopened, record_corrected or record_reviewed.
  */
 class UpdateRecord
 {
@@ -67,22 +69,33 @@ class UpdateRecord
             $record->details()->delete();
             $record->details()->createMany($details);
 
-            if ($wasConfirmed) {
-                $this->recordHistory->writeFieldChanges($record, $before, $after, $userId, $validated['reason']);
-                $this->recordHistory->writeStatusChange(
-                    $record,
-                    RecordStatus::CONFIRMED,
-                    RecordStatus::NEEDS_REVIEW,
-                    $userId,
-                    $validated['reason'],
-                );
-            } elseif ($changes === []) {
-                $this->recordHistory->writeRecordUpdated($record, $userId, $validated['reason']);
-            } else {
-                $this->recordHistory->writeFieldChanges($record, $before, $after, $userId, $validated['reason']);
-            }
+            $this->recordHistory->writeEvent(
+                $record,
+                $this->historyAction($record, $wasConfirmed),
+                $userId,
+                $validated['reason'],
+                $wasConfirmed
+                    ? [$this->recordHistory->statusChange(RecordStatus::CONFIRMED, RecordStatus::NEEDS_REVIEW), ...$changes]
+                    : $changes,
+            );
 
             return $record;
         });
+    }
+
+    /**
+     * Reopening a CONFIRMED record is its own action. A NEEDS_REVIEW edit is a
+     * review until the record has been CONFIRMED once, a correction afterwards.
+     * Runs with the Record locked, before the new event is written.
+     */
+    private function historyAction(Record $record, bool $wasConfirmed): HistoryAction
+    {
+        if ($wasConfirmed) {
+            return HistoryAction::RECORD_REOPENED;
+        }
+
+        return $this->recordHistory->hasBeenConfirmed($record)
+            ? HistoryAction::RECORD_CORRECTED
+            : HistoryAction::RECORD_REVIEWED;
     }
 }

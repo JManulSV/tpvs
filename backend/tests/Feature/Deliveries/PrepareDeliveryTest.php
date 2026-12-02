@@ -2,17 +2,19 @@
 
 namespace Tests\Feature\Deliveries;
 
+use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Delivery;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Concerns\AssertsHistoryEvents;
 use Tests\Support\Concerns\BuildsDeliveryPayloads;
 use Tests\TestCase;
 
 class PrepareDeliveryTest extends TestCase
 {
-    use BuildsDeliveryPayloads, RefreshDatabase;
+    use AssertsHistoryEvents, BuildsDeliveryPayloads, RefreshDatabase;
 
     public function test_viewers_cannot_prepare_a_delivery(): void
     {
@@ -25,7 +27,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_editor_can_create_a_delivery_with_canonical_history(): void
@@ -61,28 +63,18 @@ class PrepareDeliveryTest extends TestCase
         $this->assertSame($record->id, $delivery->record_id);
         $this->assertSame('9800.00', $delivery->prepared_return_amount);
         $this->assertDatabaseCount('delivery_cash_denominations', 4);
-        $this->assertDatabaseCount('histories', 10);
-
-        foreach ([
-            ['field_name' => 'delivery_date', 'previous_value' => null, 'new_value' => '2026-09-18'],
-            ['field_name' => 'delivered_by_name', 'previous_value' => null, 'new_value' => 'Maria Lopez'],
-            ['field_name' => 'received_by_name', 'previous_value' => null, 'new_value' => 'Juan Perez'],
-            ['field_name' => 'prepared_return_amount', 'previous_value' => null, 'new_value' => '9800.00'],
-            ['field_name' => 'requested_cash_amount', 'previous_value' => null, 'new_value' => '9800.00'],
-            ['field_name' => 'cash_commission_percentage', 'previous_value' => null, 'new_value' => '0.00'],
-            ['field_name' => 'denominations[1000.00]', 'previous_value' => null, 'new_value' => '5'],
-            ['field_name' => 'denominations[500.00]', 'previous_value' => null, 'new_value' => '5'],
-            ['field_name' => 'denominations[200.00]', 'previous_value' => null, 'new_value' => '10'],
-            ['field_name' => 'denominations[100.00]', 'previous_value' => null, 'new_value' => '3'],
-        ] as $expected) {
-            $this->assertDatabaseHas('histories', [
-                'record_id' => $record->id,
-                'record_detail_id' => null,
-                'delivery_id' => $delivery->id,
-                'user_id' => $editor->id,
-                'reason' => 'Preparación de entrega creada',
-            ] + $expected);
-        }
+        $this->assertSingleHistoryEvent($record, HistoryAction::DELIVERY_CREATED, 'Preparación de entrega creada', [
+            ['delivery_date', null, '2026-09-18'],
+            ['delivered_by_name', null, 'Maria Lopez'],
+            ['received_by_name', null, 'Juan Perez'],
+            ['prepared_return_amount', null, '9800.00'],
+            ['requested_cash_amount', null, '9800.00'],
+            ['cash_commission_percentage', null, '0.00'],
+            ['denominations[1000.00]', null, '5'],
+            ['denominations[500.00]', null, '5'],
+            ['denominations[200.00]', null, '10'],
+            ['denominations[100.00]', null, '3'],
+        ], $editor->id, $delivery->id);
     }
 
     public function test_only_confirmed_records_can_be_prepared(): void
@@ -107,7 +99,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_cash_mismatch_is_rejected_without_partial_writes(): void
@@ -130,7 +122,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_preparation_accepts_a_cash_shortfall_of_exactly_one_peso(): void
@@ -194,7 +186,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_preparation_accepts_any_excess_and_keeps_official_return_persisted(): void
@@ -222,10 +214,8 @@ class PrepareDeliveryTest extends TestCase
             'prepared_return_amount' => '120.00',
         ]);
         $this->assertDatabaseCount('delivery_cash_denominations', 2);
-        $this->assertDatabaseHas('histories', [
-            'record_id' => $record->id,
-            'field_name' => 'prepared_return_amount',
-            'new_value' => '120.00',
+        $this->assertEventHasChanges($this->latestHistoryEvent($record), [
+            ['prepared_return_amount', null, '120.00'],
         ]);
     }
 
@@ -249,7 +239,9 @@ class PrepareDeliveryTest extends TestCase
             ->assertJsonPath('data.denominations', []);
 
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 6);
+        // One delivery_created event with the six fields and no denominations.
+        $this->assertDatabaseCount('history_events', 1);
+        $this->assertDatabaseCount('history_changes', 6);
 
         $nonZeroRecord = $this->createRecordWithReturn('9800.00');
 
@@ -338,7 +330,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_client_cannot_send_derived_or_controlled_fields(): void
@@ -458,7 +450,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
     }
 
     public function test_the_breakdown_reconciles_against_the_cash_to_deliver(): void
@@ -527,7 +519,7 @@ class PrepareDeliveryTest extends TestCase
 
         $this->assertDatabaseCount('deliveries', 0);
         $this->assertDatabaseCount('delivery_cash_denominations', 0);
-        $this->assertDatabaseCount('histories', 0);
+        $this->assertNoHistoryWritten();
 
         // Zero quantities are discarded first, so they still count as an empty breakdown.
         $this->actingAs($editor, 'web')

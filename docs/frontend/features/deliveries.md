@@ -158,12 +158,12 @@ For `CASH_MISMATCH` and `CHANGE_REQUIRED`, the backend includes `expected_amount
 - Saving invalidates the delivery query and the Record history query.
 - `VIEWER` sees read-only values and no save action.
 - If the Record is not `CONFIRMED` and no Delivery exists, the screen explains that preparation requires confirmation.
-- The history panel must label and format delivery fields and `denominations[1000.00]`-style entries.
+- The history panel must label and format delivery fields and `denominations[1000.00]`-style entries. Each save appears as one event, «Entrega preparada» (`delivery_created`) or «Entrega actualizada» (`delivery_updated`), with its changes listed below (SPEC 31).
 - `Generar documento Word` is shown only to `EDITOR`. It is disabled, with a visible reason, when no Delivery exists, the Delivery is stale, the Record is not `CONFIRMED`, or the Record has no image.
 - The action prevents duplicate submission while generating.
 - A `409` shows the translated reason; `STALE_DELIVERY` and `INVALID_RECORD_STATE` refresh the Record and Delivery queries.
 - If the cash denomination breakdown differs from the last saved preparation, Word generation is disabled until the Editor saves it.
-- A successful download invalidates the Record history query. The history panel labels `document_generated` as `Documento Word generado`.
+- A successful download invalidates the Record history query. The history panel shows it as a `document_generated` event labeled «Documento Word generado», with no changes.
 
 ## Acceptance Criteria
 

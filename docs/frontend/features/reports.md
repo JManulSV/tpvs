@@ -48,7 +48,7 @@ After a download, the screen shows `Se generó y descargó {archivo}` with the f
 - The export uses `GET /api/documents/excel` with the same filters. It ignores pagination and always exports the full filtered set.
 - Excel is a binary on-demand output. The service requests it with `responseType: "blob"`, reads the file name from `Content-Disposition`, and triggers the browser download. The BFF already preserves `content-type`, `content-disposition`, and the binary body.
 - Because the error body of a Blob request also arrives as a `Blob`, the service parses it as JSON before mapping the error.
-- Both routes are read-only: no CSRF token and no `History` are involved.
+- Both routes are read-only: no CSRF token and no history are involved.
 
 ## UI Behavior
 

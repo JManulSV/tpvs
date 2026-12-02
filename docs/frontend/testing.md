@@ -122,12 +122,12 @@ Sign in through the browser and verify:
 
 Sign in through the browser and verify:
 
-1. As `EDITOR`, create a manual record and an image record. Confirm each History starts with a single `record_created` event (`CONFIRMED` or `PENDING`, as applicable) with the Editor's user and the fixed creation reason, and no creation `status` event.
-2. Open a `NEEDS_REVIEW` record, correct company, period, and movement values with a reason. Verify one History row per changed field, with canonical previous/new values, `details[N].campo` for movements, user, reason, and date.
-3. Submit the same `NEEDS_REVIEW` aggregate again without changes. Verify a single `record_updated` event with null values and a `200` response.
-4. Confirm the record and verify a `status` `NEEDS_REVIEW -> CONFIRMED` event with the source-appropriate reason and user.
-5. As `EDITOR`, choose `Editar registro` on the `CONFIRMED` record, change a field, and save with a reason. Verify the record becomes `NEEDS_REVIEW`, the field diff plus `status CONFIRMED -> NEEDS_REVIEW` appear, and `source`, Image, and AIProcessing are unchanged. Confirm again and verify a new confirmation event.
-6. Attempt to save a `CONFIRMED` record without changes. Verify `422 RECORD_UPDATE_NO_CHANGES`, the backend message is shown, the record stays `CONFIRMED`, and no History row is added.
+1. As `EDITOR`, create a manual record and an image record. Confirm each history starts with a single `record_created` event with a `status` change to `CONFIRMED` or `PENDING`, as applicable, the Editor's user, and the fixed creation reason.
+2. Open a `NEEDS_REVIEW` record, correct company, period, and movement values with a reason. Verify one «Revisión antes de confirmar» event (or «Registro corregido» if the record was confirmed before) with user, reason, and date once, and one change per changed field with canonical previous/new values and `details[N].campo` for movements.
+3. Submit the same `NEEDS_REVIEW` aggregate again without changes. Verify a `200` response and a single event of the same action with no changes.
+4. Confirm the record and verify a «Registro confirmado» event with the `status` change `NEEDS_REVIEW -> CONFIRMED`, the source-appropriate reason, and the user.
+5. As `EDITOR`, choose `Editar registro` on the `CONFIRMED` record, change a field, and save with a reason. Verify the record becomes `NEEDS_REVIEW`, one «Registro reabierto» event appears with `status CONFIRMED -> NEEDS_REVIEW` first and then the field diff, and `source`, Image, and AIProcessing are unchanged. Confirm again and verify a new confirmation event.
+6. Attempt to save a `CONFIRMED` record without changes. Verify `422 RECORD_UPDATE_NO_CHANGES`, the backend message is shown, the record stays `CONFIRMED`, and no history event is added.
 7. Cancel a `NEEDS_REVIEW` or `ERROR` record with a reason and verify the `status` event records the previous state, `CANCELED`, user, and reason.
 8. Verify the `Historial de cambios` panel shows date, user, translated field labels (`Movimiento N · Campo`, `Registro creado`, Spanish states), previous/new values, and reason; paginate when there are more than 50 rows; and show loading, error, and empty states.
 9. As `VIEWER`, open the same record and confirm the history is readable while all mutation actions, including `Editar registro`, are absent. Send a CSRF-valid direct `PUT` and confirm Laravel returns `403`.
@@ -139,9 +139,9 @@ Sign in through the browser and verify:
 
 1. As `EDITOR`, open a `CONFIRMED` record and confirm `Preparación de entrega` links to `/records/{id}/delivery`.
 2. Confirm the empty state when no Delivery exists and that the screen shows the current return and the official denominations (`1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, `0.50`).
-3. Enter a breakdown whose cash total matches the current return, save, and verify the success state, persisted values, `prepared_return_amount`, and a new `Preparación de entrega creada` History entry with `delivery_id`.
-4. Update the breakdown with a different valid combination and verify the same Delivery row is updated, `prepared_return_amount` is refreshed, and `Preparación de entrega actualizada` History rows appear only for changed fields.
-5. Submit the identical preparation again and verify `200`, no new History, and no visible timestamp change.
+3. Enter a breakdown whose cash total matches the current return, save, and verify the success state, persisted values, `prepared_return_amount`, and a new «Entrega preparada» event (`Preparación de entrega creada`) with `delivery_id`.
+4. Update the breakdown with a different valid combination and verify the same Delivery row is updated, `prepared_return_amount` is refreshed, and one «Entrega actualizada» event lists only the changed fields.
+5. Submit the identical preparation again and verify `200`, no new history event, and no visible timestamp change.
 6. Submit a cash mismatch and verify `409 DELIVERY_PREPARATION_BLOCKED` with `CASH_MISMATCH`, expected/cash/difference values, and no persisted change.
 7. Verify zero-quantity rows are ignored, duplicate positive denominations return `422`, and an empty breakdown is accepted only for a `0.00` return.
 8. Verify an unsupported denomination and invalid date/name values return `422` with field-level messages.
@@ -166,7 +166,7 @@ Sign in through the browser and verify:
 6. Open the delivery screen of the stale Delivery and confirm the stale banner (`La entrega se preparó con un monto anterior.`) appears, the title is `Preparar nueva entrega`, and `Generar recibo (Word)` is disabled until the delivery is saved again; a direct `POST` returns `409` with `STALE_DELIVERY`, `prepared_amount`, and `current_amount`.
 7. Reopen a Record and confirm a direct `POST` returns `409` with `INVALID_RECORD_STATE`.
 8. As `VIEWER`, confirm the action bar and its `Generar recibo (Word)` button are absent and a CSRF-valid direct `POST` returns `403`. A missing delivery returns `404`.
-9. Confirm blocked requests wrote no `document_generated` History row.
+9. Confirm blocked requests wrote no `document_generated` event.
 10. Check the browser console for unexpected JavaScript exceptions.
 
 ### Reports and Excel (SPEC 13)
@@ -188,7 +188,7 @@ Sign in through the browser and verify:
 Use isolated QA data: a confirmed Record with an Image and a Delivery. Remove only QA data after verification.
 
 1. As `EDITOR`, open `/records/{id}/delivery`. For official return `$1,298.57`, verify the document amount selector offers `$1,298.00`, `$1,298.50`, and `$1,299.00`.
-2. Save gross cash exactly `$1.00` below the official return. Verify success, `prepared_return_amount` remains `$1,298.57`, and no adjustment/change fields are written to `Delivery` or `History`.
+2. Save gross cash exactly `$1.00` below the official return. Verify success, `prepared_return_amount` remains `$1,298.57`, and no adjustment/change fields are written to `Delivery` or the history.
 3. Submit gross cash `$1.50` below the official return. Verify `409 DELIVERY_PREPARATION_BLOCKED` with `CASH_MISMATCH` and no partial writes. Verify any gross excess can be saved while `prepared_return_amount` remains the official return.
 4. Choose a document amount and generate with gross cash exactly `$1.00` above it. Verify Word downloads, shows selected amount in digits and words, labels gross cash, and omits the customer-change line.
 5. Prepare gross cash `$150.00` for document amount `$120.00`. Verify Word generation is disabled until the Editor marks `El cliente dará cambio`, then download the `.docx` and verify `Efectivo bruto: $150.00`, `Importe de entrega: $120.00`, and `Cambio que dará el cliente: $30.00`.

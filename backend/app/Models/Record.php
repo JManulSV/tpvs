@@ -67,9 +67,9 @@ class Record extends Model
         return $this->hasOne(Image::class);
     }
 
-    public function histories(): HasMany
+    public function historyEvents(): HasMany
     {
-        return $this->hasMany(History::class);
+        return $this->hasMany(HistoryEvent::class);
     }
 
     public function delivery(): HasOne

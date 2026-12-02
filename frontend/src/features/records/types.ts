@@ -156,14 +156,35 @@ export type RecordHistoryUser = {
   email: string;
 };
 
-export type RecordHistoryEntry = {
-  id: number;
+/** The actions Laravel writes (SPEC 31). The frontend only translates them. */
+export type RecordHistoryAction =
+  | "record_created"
+  | "record_reviewed"
+  | "record_corrected"
+  | "record_reopened"
+  | "record_confirmed"
+  | "record_canceled"
+  | "delivery_created"
+  | "delivery_updated"
+  | "document_generated";
+
+/** One field change inside an event, in the order Laravel stored it. */
+export type RecordHistoryChange = {
   field_name: string;
   previous_value: string | null;
   new_value: string | null;
+};
+
+/** One human action on the record or its delivery. */
+export type RecordHistoryEntry = {
+  id: number;
+  /** A RecordHistoryAction; an unknown value is shown as is. */
+  action: string;
   reason: string;
   created_at: string;
+  delivery_id: number | null;
   user: RecordHistoryUser;
+  changes: RecordHistoryChange[];
 };
 
 export type RecordHistoryParams = {

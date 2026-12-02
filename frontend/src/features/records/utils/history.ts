@@ -1,9 +1,16 @@
 import { formatMoney } from "@/lib/format";
 import { recordStatusMeta, type RecordStatus } from "@/lib/status";
+import type { RecordHistoryAction, RecordHistoryChange, RecordHistoryEntry } from "../types";
 
-const eventLabels: Record<string, string> = {
+const actionLabels: Record<RecordHistoryAction, string> = {
   record_created: "Registro creado",
-  record_updated: "Registro actualizado",
+  record_reviewed: "Revisión antes de confirmar",
+  record_corrected: "Registro corregido",
+  record_reopened: "Registro reabierto",
+  record_confirmed: "Registro confirmado",
+  record_canceled: "Registro cancelado",
+  delivery_created: "Entrega preparada",
+  delivery_updated: "Entrega actualizada",
   document_generated: "Documento Word generado",
 };
 
@@ -34,6 +41,14 @@ const deliveryFieldLabels: Record<string, string> = {
 
 const denominationPattern = /^denominations\[(\d+(?:\.\d{1,2})?)\]$/;
 
+/**
+ * Spanish label for a history event `action` (SPEC 31). Laravel decides the
+ * action; an unknown one is shown as is.
+ */
+export function historyActionLabel(action: string): string {
+  return Object.hasOwn(actionLabels, action) ? actionLabels[action as RecordHistoryAction] : action;
+}
+
 /** Spanish label for a history `field_name`, including movements and cash denominations. */
 export function historyFieldLabel(fieldName: string): string {
   if (deliveryFieldLabels[fieldName] !== undefined) return deliveryFieldLabels[fieldName];
@@ -41,7 +56,6 @@ export function historyFieldLabel(fieldName: string): string {
   const denominationMatch = denominationPattern.exec(fieldName);
   if (denominationMatch !== null) return `Denominación ${formatMoney(denominationMatch[1])}`;
 
-  if (eventLabels[fieldName] !== undefined) return eventLabels[fieldName];
   if (recordFieldLabels[fieldName] !== undefined) return recordFieldLabels[fieldName];
 
   const detailMatch = /^details\[(\d+)\]\.(.+)$/.exec(fieldName);
@@ -54,7 +68,7 @@ export function historyFieldLabel(fieldName: string): string {
 /** Display text for a previous or new value of `fieldName`. */
 export function historyValue(fieldName: string, value: string | null): string {
   if (value === null) return "—";
-  if (fieldName === "status" || fieldName === "record_created") {
+  if (fieldName === "status") {
     return recordStatusMeta[value as RecordStatus]?.label ?? value;
   }
   if (fieldName === "prepared_return_amount") return formatMoney(value);
@@ -63,4 +77,25 @@ export function historyValue(fieldName: string, value: string | null): string {
   if (fieldName === "commission_percentage") return `${value}%`;
 
   return value;
+}
+
+/** Changes shown per event before «Ver N más» (SPEC 31). */
+export const HISTORY_VISIBLE_CHANGES = 5;
+
+/** The changes to show and how many stay behind «Ver N más». */
+export function splitHistoryChanges(
+  changes: RecordHistoryChange[],
+  expanded: boolean,
+): { visible: RecordHistoryChange[]; hiddenCount: number } {
+  if (expanded || changes.length <= HISTORY_VISIBLE_CHANGES) return { visible: changes, hiddenCount: 0 };
+
+  return {
+    visible: changes.slice(0, HISTORY_VISIBLE_CHANGES),
+    hiddenCount: changes.length - HISTORY_VISIBLE_CHANGES,
+  };
+}
+
+/** The new value of the event's `status` change, or null when it has none. */
+export function historyEventNewStatus(entry: Pick<RecordHistoryEntry, "changes">): string | null {
+  return entry.changes.find((change) => change.field_name === "status")?.new_value ?? null;
 }
