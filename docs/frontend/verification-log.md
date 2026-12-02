@@ -132,3 +132,23 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - **Action for `EDITOR` in `?mode=view`:** the text note was replaced by an «Editar entrega» link to `/records/[id]/delivery` (or «Preparar nueva entrega» when stale), shown only when the record is `CONFIRMED`. `VIEWER` keeps «Tienes acceso de solo lectura. Solo un Editor puede preparar o actualizar la entrega.»
 - **Not re-verified in the browser after the change:** these three items are covered by `delivery-utils.test.ts` only.
 - **Click dispatch in the test browser:** Playwright pointer clicks on «Cerrar sesión» and on «Iniciar sesión» did not produce network requests in this session. `form.requestSubmit()` and DOM `click()` did trigger the same handlers. The frontend dev container also logged an `AssertionError` from undici's parser before it was restarted. The restart did not change the app code, but it is not explained.
+
+## Change history grouped by event (SPEC 31)
+
+**Date:** 2026-12-01. Playwright MCP drove the local stack (Next.js dev server in Compose, real BFF and Laravel) at 1280 px, plus a 390 px pass. Accounts: `editor@test.com` and `viewer@test.com`.
+
+- **Setup:** the development database `tpvs` was backed up with `pg_dump` and migrated with `php artisan migrate` (no `fresh`). The new migration dropped the 125 existing `histories` rows, as the spec allows. The queue worker was restarted to load the new code.
+- **Image record `#12` (`prueba1.jpeg`), `EDITOR`:** the record opened with one «Registro creado» event (`Estado: — → Pendiente`, pending dot). Two saves before confirming each produced one «Revisión antes de confirmar» event with the reason once. The first had 2 changes (Empresa, Movimiento 1 · Banco); the second added two movements, 8 changes. It showed 5 and «Ver 3 más» (`aria-expanded="false"`, `aria-controls` pointing to the list). Clicking it showed all 8, «Ver menos», and `aria-expanded="true"`; clicking again collapsed it.
+- **Confirmation:** «Registro confirmado», `Estado: Por revisar → Confirmado`, confirmed dot.
+- **Reopening with diff:** changing the income of movement 1 produced one «Registro reabierto» event, with `Estado: Confirmado → Por revisar` first and `Movimiento 1 · Ingreso: $1,000.00 → $1,200.00` second (needs-review dot).
+- **Later correction:** changing the week 36 → 37 produced «Registro corregido» (accent dot), not «Revisión antes de confirmar».
+- **Delivery:** after confirming again, the first save produced one «Entrega preparada» event with 14 changes (fields and denominations, «Ver 9 más»). Changing «Recibido por» produced one «Entrega actualizada» event with that single change. Both used the delivery dot.
+- **Word:** downloading `entrega-registro-12-semana-37-2026.docx` produced «Documento Word generado» with the reason only, no change list, and no button.
+- **Manual record `#13`:** «Registro creado» (`Estado: — → Confirmado`); reopening (Banco BBVA → Santander) gave «Registro reabierto»; the next save (Porcentaje de comisión 6.50% → 7.00%) gave «Registro corregido».
+- **`VIEWER` on `#12`:** the same 10 events in the same order, «Ver 9 más» toggles, and no edit, reopen, or confirm actions. No pagination, since 10 events is under `PAGE_SIZE = 20`.
+- **390 px:** no horizontal overflow; the «Ver N más» button is 44 px high.
+- **Console errors:** none.
+- **Checks:** `make test` (503 tests, 2504 assertions), Pint on the changed backend files, `npm test` (22 files, 345 tests), `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed. On `tpvs_test`, `migrate:fresh --seed`, a rollback of the new migration, and migrating again ran without errors.
+- **Click dispatch:** as in SPEC 30, Playwright pointer clicks did not register; buttons were triggered with DOM `click()` and the login form with `requestSubmit()`.
+- **Seen, out of scope:** `requested_cash_amount` and `cash_commission_percentage` show raw field names and unformatted values in the panel. Added to `docs/BACKLOG.md`.
+- **Data left in `tpvs`:** records `#12` (`CONFIRMED`, delivery `#10`, Word generated) and `#13` (`NEEDS_REVIEW`).

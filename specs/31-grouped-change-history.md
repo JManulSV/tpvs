@@ -1,6 +1,6 @@
 # SPEC 31 — Historial agrupado por evento
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 10, SPEC 11, SPEC 12, SPEC 25, SPEC 30
 > **Date:** 2026-12-01
 > **Objective:** Guardar y mostrar el historial de registros y entregas como un evento por acción humana (usuario, motivo, fecha y tipo una sola vez) con su lista de cambios por campo, en lugar de una fila suelta por campo.
@@ -241,32 +241,32 @@ Al final de la fase compilan el esquema y los modelos. Los escritores se migran 
 
 ## Acceptance criteria
 
-- [ ] Existen las tablas `history_events` y `history_changes`. `histories` ya no existe y `history_changes` no tiene `record_id`, `record_detail_id`, `delivery_id`, `user_id`, `reason` ni `created_at`.
-- [ ] `php artisan migrate:fresh --seed` y el `down()` de la migración nueva funcionan sin error.
-- [ ] No existen el modelo `History`, `HistoryFactory` ni `HistoryResource`.
-- [ ] Crear un registro manual escribe un evento `record_created` con un solo cambio `status` null → `CONFIRMED`.
-- [ ] Crear un registro desde imagen escribe un evento `record_created` con un solo cambio `status` null → `PENDING`, en la misma transacción que Record, Image y AIProcessing.
-- [ ] Corregir varios campos de un registro de imagen que nunca se confirmó escribe **un** evento `record_reviewed` con un cambio por campo modificado y el motivo una sola vez.
-- [ ] Guardar sin diferencias un `NEEDS_REVIEW` escribe un evento `record_reviewed` o `record_corrected` sin cambios y responde `200`.
-- [ ] Reabrir un `CONFIRMED` escribe **un** evento `record_reopened` cuyo primer cambio es `status` `CONFIRMED` → `NEEDS_REVIEW`, seguido de los campos modificados.
-- [ ] Corregir un `NEEDS_REVIEW` que ya estuvo `CONFIRMED` (incluido un manual reabierto) escribe `record_corrected`, no `record_reviewed`.
-- [ ] Un `PUT` sin cambios sobre `CONFIRMED` responde `422 RECORD_UPDATE_NO_CHANGES` y no escribe eventos.
-- [ ] Confirmar escribe `record_confirmed` con `status` `NEEDS_REVIEW` → `CONFIRMED` y el motivo fijo según la fuente.
-- [ ] Cancelar desde `NEEDS_REVIEW` o `ERROR` escribe `record_canceled` con el estado anterior correcto → `CANCELED`.
-- [ ] Crear una entrega escribe **un** evento `delivery_created` con `delivery_id` y un cambio por campo y denominación.
-- [ ] Actualizar una entrega con diferencias escribe un `delivery_updated`. Una actualización idéntica no escribe nada.
-- [ ] Generar el Word escribe un `document_generated` sin cambios.
-- [ ] Las transiciones de IA y los reintentos no escriben eventos.
-- [ ] Un fallo de persistencia en cualquier escritor no deja eventos ni cambios a medias.
-- [ ] `GET /records/{id}/history` devuelve eventos con `action`, `reason`, `created_at`, `delivery_id`, `user` y `changes[]`. Pagina por eventos (50 por defecto, máximo 100), ordena del más reciente al más antiguo e incluye los eventos de la entrega.
-- [ ] El endpoint ejecuta un número de consultas constante, sin depender de cuántos eventos o cambios haya.
-- [ ] `EDITOR` y `VIEWER` leen el historial. Anónimo recibe `401`, un registro inexistente `404` y una paginación inválida `422`.
-- [ ] El panel muestra una entrada por evento, con la etiqueta de la tabla, el usuario, la fecha y el motivo una sola vez.
-- [ ] Un evento con más de 5 cambios muestra 5 y «Ver N más». Al pulsarlo se ven todos y `aria-expanded` pasa a `true`.
-- [ ] Un evento sin cambios muestra solo el encabezado y el motivo.
-- [ ] La primera revisión de un registro de imagen aparece como «Revisión antes de confirmar» y una corrección posterior a una reapertura, como «Registro corregido».
-- [ ] `make test`, Pint sobre los archivos cambiados, `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] El checkpoint de navegador de la Fase 6 queda en `docs/frontend/verification-log.md`.
+- [x] Existen las tablas `history_events` y `history_changes`. `histories` ya no existe y `history_changes` no tiene `record_id`, `record_detail_id`, `delivery_id`, `user_id`, `reason` ni `created_at`.
+- [x] `php artisan migrate:fresh --seed` y el `down()` de la migración nueva funcionan sin error.
+- [x] No existen el modelo `History`, `HistoryFactory` ni `HistoryResource`.
+- [x] Crear un registro manual escribe un evento `record_created` con un solo cambio `status` null → `CONFIRMED`.
+- [x] Crear un registro desde imagen escribe un evento `record_created` con un solo cambio `status` null → `PENDING`, en la misma transacción que Record, Image y AIProcessing.
+- [x] Corregir varios campos de un registro de imagen que nunca se confirmó escribe **un** evento `record_reviewed` con un cambio por campo modificado y el motivo una sola vez.
+- [x] Guardar sin diferencias un `NEEDS_REVIEW` escribe un evento `record_reviewed` o `record_corrected` sin cambios y responde `200`.
+- [x] Reabrir un `CONFIRMED` escribe **un** evento `record_reopened` cuyo primer cambio es `status` `CONFIRMED` → `NEEDS_REVIEW`, seguido de los campos modificados.
+- [x] Corregir un `NEEDS_REVIEW` que ya estuvo `CONFIRMED` (incluido un manual reabierto) escribe `record_corrected`, no `record_reviewed`.
+- [x] Un `PUT` sin cambios sobre `CONFIRMED` responde `422 RECORD_UPDATE_NO_CHANGES` y no escribe eventos.
+- [x] Confirmar escribe `record_confirmed` con `status` `NEEDS_REVIEW` → `CONFIRMED` y el motivo fijo según la fuente.
+- [x] Cancelar desde `NEEDS_REVIEW` o `ERROR` escribe `record_canceled` con el estado anterior correcto → `CANCELED`.
+- [x] Crear una entrega escribe **un** evento `delivery_created` con `delivery_id` y un cambio por campo y denominación.
+- [x] Actualizar una entrega con diferencias escribe un `delivery_updated`. Una actualización idéntica no escribe nada.
+- [x] Generar el Word escribe un `document_generated` sin cambios.
+- [x] Las transiciones de IA y los reintentos no escriben eventos.
+- [x] Un fallo de persistencia en cualquier escritor no deja eventos ni cambios a medias.
+- [x] `GET /records/{id}/history` devuelve eventos con `action`, `reason`, `created_at`, `delivery_id`, `user` y `changes[]`. Pagina por eventos (50 por defecto, máximo 100), ordena del más reciente al más antiguo e incluye los eventos de la entrega.
+- [x] El endpoint ejecuta un número de consultas constante, sin depender de cuántos eventos o cambios haya.
+- [x] `EDITOR` y `VIEWER` leen el historial. Anónimo recibe `401`, un registro inexistente `404` y una paginación inválida `422`.
+- [x] El panel muestra una entrada por evento, con la etiqueta de la tabla, el usuario, la fecha y el motivo una sola vez.
+- [x] Un evento con más de 5 cambios muestra 5 y «Ver N más». Al pulsarlo se ven todos y `aria-expanded` pasa a `true`.
+- [x] Un evento sin cambios muestra solo el encabezado y el motivo.
+- [x] La primera revisión de un registro de imagen aparece como «Revisión antes de confirmar» y una corrección posterior a una reapertura, como «Registro corregido».
+- [x] `make test`, Pint sobre los archivos cambiados, `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] El checkpoint de navegador de la Fase 6 queda en `docs/frontend/verification-log.md`.
 
 ## Decisions
 
