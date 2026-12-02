@@ -72,6 +72,50 @@ class DeliveryDocumentBuilderTest extends TestCase
         );
     }
 
+    public function test_body_and_footer_end_with_a_paragraph_so_word_adds_no_blank_page(): void
+    {
+        $cases = [
+            [$this->delivery(), '920.00'],
+            [$this->splitDelivery('0.00', '10.00', '0.00', '0.00', []), '0.00'],
+        ];
+
+        foreach ($cases as [$delivery, $documentAmount]) {
+            $path = $this->build($delivery, $this->image('jpeg'), $documentAmount);
+
+            foreach (['//w:body' => $this->documentXml($path), '/w:ftr' => $this->footerXml($path)] as $container => $xml) {
+                $dom = new \DOMDocument;
+                $dom->loadXML($xml);
+                $xpath = new \DOMXPath($dom);
+                $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+                $last = $xpath->query($container.'/*[not(self::w:sectPr)][last()]')->item(0);
+                $this->assertSame('p', $last->localName, "{$container} must end with a paragraph, not a table.");
+                $this->assertSame('', trim($last->textContent));
+                $this->assertSame('2', $xpath->evaluate('string(.//w:sz/@w:val)', $last), 'The closing paragraph is 1 pt.');
+            }
+        }
+    }
+
+    public function test_cards_are_narrower_than_their_column_so_borders_stay_inside_the_margin(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'), '900.50', true);
+
+        $dom = new \DOMDocument;
+        $dom->loadXML($this->documentXml($path));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+        foreach (['Total en efectivo', 'IMPORTE DE ENTREGA', 'Cambio que dará el cliente'] as $label) {
+            $card = $xpath->query('//w:tbl[w:tr[1]/w:tc[1]/w:p[1][normalize-space(.)="'.$label.'"]]')->item(0);
+            $this->assertNotNull($card, "Card «{$label}» not found.");
+            $column = $xpath->query('ancestor::w:tc[1]', $card)->item(0);
+
+            $cardWidth = (int) $xpath->evaluate('string(./w:tblPr/w:tblW/@w:w)', $card);
+            $columnWidth = (int) $xpath->evaluate('string(./w:tcPr/w:tcW/@w:w)', $column);
+            $this->assertLessThanOrEqual($columnWidth - 180, $cardWidth, "Card «{$label}» must leave room on the right.");
+        }
+    }
+
     public function test_calibri_is_the_default_font(): void
     {
         $styles = $this->zipEntry($this->build($this->delivery(), $this->image('jpeg')), 'word/styles.xml');
@@ -356,9 +400,10 @@ class DeliveryDocumentBuilderTest extends TestCase
         $rows = $this->tableRows($this->build($this->delivery(), $this->image('jpeg')), 'TIPO');
 
         $this->assertSame([
-            ['TIPO', 'COMISIÓN', 'RETORNO'],
-            ['Transferencia', '$0.00', '$0.00'],
-            ['Efectivo', '0.00% · $0.00', '$920.00'],
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$0.00', '$0.00', '$0.00'],
+            ['Efectivo', '$920.00', '0.00% · $0.00', '$920.00'],
+            ['TOTAL', '$920.00', '$0.00', '$920.00'],
         ], $rows);
     }
 
@@ -382,12 +427,51 @@ class DeliveryDocumentBuilderTest extends TestCase
             $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
         }
 
-        foreach ($xpath->query('./w:tr[position() > 1]', $table) as $row) {
+        foreach ($xpath->query('./w:tr[position() > 1 and position() < last()]', $table) as $row) {
             $cells = $row->getElementsByTagNameNS($w, 'tc');
             $this->assertSame('BFBFBF', $xpath->evaluate('string(./w:tcPr/w:tcBorders/w:bottom/@w:color)', $cells->item(0)));
             $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(0))->length);
-            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cells->item(2))->length, 'RETORNO is bold.');
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(1))->length, 'SOLICITADO is not bold.');
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(2))->length, 'COMISIÓN is not bold.');
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cells->item(3))->length, 'RETORNO is bold.');
         }
+
+        $totalCells = $xpath->query('./w:tr[last()]/w:tc', $table);
+        $this->assertSame('TOTAL', trim($totalCells->item(0)->textContent));
+        foreach ($totalCells as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+    }
+
+    public function test_the_split_table_shows_the_requested_cash_as_the_base_in_the_pdf_case(): void
+    {
+        // DeliveryReceipt.pdf: 5236.00 return, 2636.00 requested at 0.80% → 2600.00 transfer, 21.09 commission, 2614.91 cash.
+        $delivery = $this->createDelivery(
+            ['year' => 2026, 'week_start_date' => '2026-11-16', 'week_end_date' => '2026-11-22', 'commission' => '0.00', 'return_amount' => '5236.00'],
+            [
+                'delivery_date' => '2026-12-01',
+                'delivered_by_name' => 'Test Editor',
+                'received_by_name' => null,
+                'prepared_return_amount' => '5236.00',
+                'requested_cash_amount' => '2636.00',
+                'cash_commission_percentage' => '0.80',
+                'cash_commission' => '21.09',
+                'cash_amount' => '2614.91',
+            ],
+            [['500.00', 5], ['200.00', 1]],
+        );
+
+        $path = $this->build($delivery, $this->image('jpeg'), '2614.00', true);
+
+        $this->assertSame([
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$2,600.00', '$0.00', '$2,600.00'],
+            ['Efectivo', '$2,636.00', '0.80% · $21.09', '$2,614.91'],
+            // Sum of the column, not the rounded amount in the statement (SPEC 32).
+            ['TOTAL', '$5,236.00', '$21.09', '$5,214.91'],
+        ], $this->tableRows($path, 'TIPO'));
+        $this->assertStringContainsString('la cantidad de $5,214.00', $this->documentText($path));
     }
 
     public function test_mixed_split_prints_transfer_plus_document_amount_and_both_tables(): void
@@ -403,9 +487,10 @@ class DeliveryDocumentBuilderTest extends TestCase
             $text,
         );
         $this->assertSame([
-            ['TIPO', 'COMISIÓN', 'RETORNO'],
-            ['Transferencia', '$0.00', '$100.00'],
-            ['Efectivo', '10.00% · $10.00', '$90.00'],
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$100.00', '$0.00', '$100.00'],
+            ['Efectivo', '$100.00', '10.00% · $10.00', '$90.00'],
+            ['TOTAL', '$200.00', '$10.00', '$190.00'],
         ], $this->tableRows($path, 'TIPO'));
         $this->assertSame(['DENOMINACIÓN', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 'DENOMINACIÓN')[0]);
         $this->assertLessThan(strpos($text, 'DENOMINACIÓN'), strpos($text, 'TIPO'));
@@ -425,9 +510,10 @@ class DeliveryDocumentBuilderTest extends TestCase
             $text,
         );
         $this->assertSame([
-            ['TIPO', 'COMISIÓN', 'RETORNO'],
-            ['Transferencia', '$0.00', '$200.00'],
-            ['Efectivo', '10.00% · $0.00', '$0.00'],
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$200.00', '$0.00', '$200.00'],
+            ['Efectivo', '$0.00', '10.00% · $0.00', '$0.00'],
+            ['TOTAL', '$200.00', '$0.00', '$200.00'],
         ], $this->tableRows($path, 'TIPO'));
         $this->assertMatchesRegularExpression('/^DESGLOSE DE EFECTIVO$/m', $text);
 

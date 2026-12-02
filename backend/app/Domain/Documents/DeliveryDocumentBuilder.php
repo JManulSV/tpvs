@@ -41,6 +41,9 @@ class DeliveryDocumentBuilder
 
     private const TABLE_FONT_SIZE = 9.5;
 
+    /** Space, in twips, between the right edge of the cards and the right page margin. */
+    private const CARD_RIGHT_INSET = 180;
+
     /** Maximum image box in points, sized so the receipt fits on one Letter page. */
     private const IMAGE_MAX_WIDTH = 300;
 
@@ -163,6 +166,10 @@ class DeliveryDocumentBuilder
             $reconciliation['change_amount'],
         );
 
+        // Word adds a full-size empty paragraph after a table that ends the body, and on a
+        // nearly full page that paragraph alone opens a blank second page. End with a 1 pt one.
+        $this->addSpacer($section, 0);
+
         $this->addSignatures($section, $delivery);
 
         return $phpWord;
@@ -195,7 +202,7 @@ class DeliveryDocumentBuilder
     private function addStatement(Section $section, string $deliveredBy, string $amount, string $weekRange): void
     {
         $bold = ['bold' => true];
-        $run = $section->addTextRun(['alignment' => Jc::BOTH, 'spaceBefore' => 240, 'spaceAfter' => 240]);
+        $run = $section->addTextRun(['alignment' => Jc::BOTH, 'spaceBefore' => 160, 'spaceAfter' => 160]);
 
         $run->addText('Mediante la presente hago constar que recibí por parte del ');
         $run->addText('C. '.$deliveredBy, $bold);
@@ -218,7 +225,7 @@ class DeliveryDocumentBuilder
             'layout' => TableStyle::LAYOUT_FIXED,
             'borderSize' => 4,
             'borderColor' => self::COLOR_BORDER,
-            'cellMargin' => 80,
+            'cellMargin' => 60,
         ]);
 
         $table->addRow();
@@ -235,7 +242,7 @@ class DeliveryDocumentBuilder
      *
      * @return array<string, mixed>
      */
-    private function layoutTableStyle(): array
+    private function layoutTableStyle(int $bottomMargin = 100): array
     {
         return [
             'width' => self::CONTENT_WIDTH,
@@ -243,7 +250,7 @@ class DeliveryDocumentBuilder
             'layout' => TableStyle::LAYOUT_FIXED,
             'cellMarginLeft' => 0,
             'cellMarginRight' => 0,
-            'cellMarginBottom' => 100,
+            'cellMarginBottom' => $bottomMargin,
         ];
     }
 
@@ -257,8 +264,8 @@ class DeliveryDocumentBuilder
         $spacing = ['spaceBefore' => 0, 'spaceAfter' => 0];
 
         // Word and LibreOffice merge tables that touch; a paragraph keeps each one separate.
-        $this->addSpacer($section, 200);
-        $table = $section->addTable($this->layoutTableStyle());
+        $this->addSpacer($section, 160);
+        $table = $section->addTable($this->layoutTableStyle(40));
 
         $table->addRow();
         $table->addCell($titleWidth, [
@@ -275,7 +282,7 @@ class DeliveryDocumentBuilder
             );
         }
 
-        $this->addSpacer($section, 60);
+        $this->addSpacer($section, 0);
     }
 
     /** An almost invisible paragraph: vertical room, and a break between two tables. */
@@ -285,27 +292,30 @@ class DeliveryDocumentBuilder
     }
 
     /**
-     * TIPO | COMISIÓN | RETORNO, always with both rows. Only the extra cash
+     * TIPO | SOLICITADO | COMISIÓN | RETORNO, always with both rows. Only the extra cash
      * commission is shown: the base commission is already out of the official return.
      * The cash row shows the stored net cash; the adjusted amount is printed below.
      */
     private function addReturnSplitTable(Section $section, Delivery $delivery, DeliverySplit $split): void
     {
-        $widths = [4372, 2800, 2800];
-        $alignments = [Jc::START, Jc::END, Jc::END];
+        $widths = [2772, 2400, 2400, 2400];
+        $alignments = [Jc::START, Jc::END, Jc::END, Jc::END];
+        $returnColumn = 3;
 
         $table = $section->addTable($this->dataTableStyle());
 
         $table->addRow();
-        foreach (['TIPO', 'COMISIÓN', 'RETORNO'] as $i => $label) {
+        foreach (['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'] as $i => $label) {
             $table->addCell($widths[$i], $this->dataCellStyle(self::COLOR_HEADER))
                 ->addText($label, ['bold' => true, 'size' => self::TABLE_FONT_SIZE], ['alignment' => $alignments[$i]]);
         }
 
         $rows = [
-            ['Transferencia', $this->money('0.00'), $this->money($split->transferAmount)],
+            // SOLICITADO is the base before the extra commission: SOLICITADO − COMISIÓN = RETORNO.
+            ['Transferencia', $this->money($split->transferAmount), $this->money('0.00'), $this->money($split->transferAmount)],
             [
                 'Efectivo',
+                $this->money($split->requestedCashAmount),
                 $split->cashCommissionPercentage.'% · '.$this->money((string) $delivery->cash_commission),
                 $this->money((string) $delivery->cash_amount),
             ],
@@ -316,11 +326,31 @@ class DeliveryDocumentBuilder
             foreach ($row as $i => $value) {
                 $table->addCell($widths[$i], $this->dataCellStyle())->addText(
                     $value,
-                    ['size' => self::TABLE_FONT_SIZE] + ($i === 2 ? ['bold' => true] : []),
+                    ['size' => self::TABLE_FONT_SIZE] + ($i === $returnColumn ? ['bold' => true] : []),
                     ['alignment' => $alignments[$i]],
                 );
             }
         }
+
+        // Each column adds up both rows, so the RETURN total uses the cash before the
+        // document amount rounds it (5,214.91, not the 5,214.00 in the statement).
+        $total = [
+            'TOTAL',
+            $this->money($this->sum($split->transferAmount, $split->requestedCashAmount)),
+            $this->money((string) $delivery->cash_commission),
+            $this->money($this->sum($split->transferAmount, (string) $delivery->cash_amount)),
+        ];
+
+        $table->addRow();
+        foreach ($total as $i => $value) {
+            $table->addCell($widths[$i], $this->dataCellStyle(self::COLOR_HEADER))
+                ->addText($value, ['bold' => true, 'size' => self::TABLE_FONT_SIZE], ['alignment' => $alignments[$i]]);
+        }
+    }
+
+    private function sum(string $a, string $b): string
+    {
+        return Money::fromDecimal($a)->add(Money::fromDecimal($b))->toDecimal();
     }
 
     /**
@@ -369,26 +399,30 @@ class DeliveryDocumentBuilder
         $gap = 288;
         $cardsWidth = self::CONTENT_WIDTH - $tableWidth - $gap;
 
-        $layout = $section->addTable($this->layoutTableStyle());
+        $layout = $section->addTable($this->layoutTableStyle(0));
         $layout->addRow();
 
         $this->addCashTable($layout->addCell($tableWidth), $tableWidth, $quantities);
         $layout->addCell($gap);
 
         $cards = $layout->addCell($cardsWidth);
-        $this->addCard($cards, $cardsWidth, 'Total en efectivo', ['size' => self::TABLE_FONT_SIZE], $cashTotal, 16, [
+        // Cards are nested tables. One as wide as its column puts its right border on the page
+        // margin, and Word (which positions nested tables differently from LibreOffice) draws
+        // the thick border of IMPORTE DE ENTREGA past it. Leave room on the right.
+        $cardWidth = $cardsWidth - self::CARD_RIGHT_INSET;
+        $this->addCard($cards, $cardWidth, 'Total en efectivo', ['size' => self::TABLE_FONT_SIZE], $cashTotal, 16, [
             'borderSize' => 4,
             'borderColor' => self::COLOR_BORDER,
         ]);
         $this->addCardGap($cards);
-        $this->addCard($cards, $cardsWidth, 'IMPORTE DE ENTREGA', ['size' => 10, 'bold' => true], $documentReturnAmount, 24, [
+        $this->addCard($cards, $cardWidth, 'IMPORTE DE ENTREGA', ['size' => 10, 'bold' => true], $documentReturnAmount, 24, [
             'borderSize' => 12,
             'borderColor' => '000000',
         ]);
 
         if ($changeAmount !== null) {
             $this->addCardGap($cards);
-            $this->addCard($cards, $cardsWidth, 'Cambio que dará el cliente', ['size' => self::TABLE_FONT_SIZE], $changeAmount, 16, [], self::COLOR_HEADER);
+            $this->addCard($cards, $cardWidth, 'Cambio que dará el cliente', ['size' => self::TABLE_FONT_SIZE], $changeAmount, 16, [], self::COLOR_HEADER);
         }
     }
 
@@ -450,7 +484,7 @@ class DeliveryDocumentBuilder
             'width' => $width,
             'unit' => TblWidth::TWIP,
             'layout' => TableStyle::LAYOUT_FIXED,
-            'cellMargin' => 120,
+            'cellMargin' => 90,
         ]);
 
         $table->addRow();
@@ -478,8 +512,10 @@ class DeliveryDocumentBuilder
         $label = ['bold' => true, 'size' => self::TABLE_FONT_SIZE];
         $center = ['alignment' => Jc::CENTER];
 
-        // Room to sign by hand above the line.
-        $footer->addText('', ['size' => 4], ['spaceAfter' => 800]);
+        // Room to sign by hand above the line. Most of it comes from the margins: the body
+        // ends 2835 twips above the page edge and the footer starts 1134 above it. The whole
+        // footer must stay under that 1701-twip band, or Word and LibreOffice push the body up.
+        $footer->addText('', ['size' => 1], ['spaceAfter' => 300]);
 
         $table = $footer->addTable([
             'alignment' => Jc::CENTER,
@@ -504,6 +540,10 @@ class DeliveryDocumentBuilder
             $receivedBy === '' ? ['size' => 10, 'color' => self::COLOR_SECONDARY] : ['size' => 10],
             $center,
         );
+
+        // Same as the body: a footer that ends in a table gets a full-size paragraph in Word,
+        // which makes the footer taller and pushes the body onto a second page.
+        $footer->addText('', ['size' => 1], ['spaceBefore' => 0, 'spaceAfter' => 0]);
     }
 
     /**
