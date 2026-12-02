@@ -11,6 +11,8 @@ Los detalles van en el SPEC, no aquí.
 
 - [ ] **Nombres estándar de servicios Docker** — renombrar `tpvs-backend`, `tpvs-postgres`, etc. a `backend`, `postgres`… para que los contenedores sean `tpvs-backend-1` y no `tpvs-tpvs-backend-1`, en dev y prod; cambia los hosts internos, el `.env`, el `Makefile`, `CLAUDE.md` y la documentación, y conserva las claves de volumen. Excluido del SPEC 26. Prioridad: baja. (2026-11-24)
 
+- [ ] **Etiquetas del historial para el reparto de la entrega** — en «Historial de cambios», `requested_cash_amount` y `cash_commission_percentage` (SPEC 28) salen con el nombre técnico y el valor sin formato; agregar «Efectivo solicitado» como importe y «Comisión por efectivo» con `%` en `utils/history.ts`. Visto en el checkpoint del SPEC 31, fuera de su alcance. Prioridad: baja. (2026-12-01)
+
 ## Ideas / por evaluar
 
 - [ ] **Decidir el idioma de la documentación** — `docs/` está en inglés; los SPEC recientes y `frontend/AGENTS.md`, en español. Elegir uno y aplicarlo al modificar cada documento. Prioridad: baja. (2026-11-20)

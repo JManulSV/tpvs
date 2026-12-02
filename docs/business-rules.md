@@ -46,7 +46,7 @@ A confirmed record cannot be edited in place while remaining confirmed.
 Required workflow:
 `CONFIRMED` -> modify -> `NEEDS_REVIEW` -> validate -> `CONFIRMED`
 
-Every modification must include a reason and must be written to `History`.
+Every modification must include a reason and must be written to the history as one event with its field changes (SPEC 31).
 
 ## 5. Financial Validation Rules
 
@@ -99,7 +99,7 @@ Excluded:
 - If the Record's current return total differs from the Delivery's prepared return amount, the preparation is stale and must be updated before Word generation.
 - Every image processing attempt must be preserved.
 - The final image replaces the active one; old images are not part of the active record flow.
-- History is the only required audit mechanism for the MVP.
+- The change history (`history_events` and `history_changes`) is the only required audit mechanism for the MVP.
 
 ## 8. Business Week and Year Rule
 
@@ -158,7 +158,7 @@ Manual capture keeps the office working when the image is unreadable, the suppli
 
 MANUAL creation requires the company, all period fields, and the global `commission_percentage` (these may be null only on provisional IMAGE records). Each movement requires its own `affiliation`, `bank`, and `income`; its positive `order` comes from its position in the submitted array. MANUAL capture never accepts missing movement values.
 
-A valid manual record is confirmed when the Editor saves it, because the Editor enters and reviews the data in the same workflow. The creation transaction records a single `record_created` event with `new_value=CONFIRMED` in `History`, replacing the former creation `status` event. The audited `CONFIRMED -> NEEDS_REVIEW -> CONFIRMED` editing workflow is available through the record replacement endpoint.
+A valid manual record is confirmed when the Editor saves it, because the Editor enters and reviews the data in the same workflow. The creation transaction records a single `record_created` event with one `status` change from null to `CONFIRMED`. The audited `CONFIRMED -> NEEDS_REVIEW -> CONFIRMED` editing workflow is available through the record replacement endpoint.
 
 ### Shared Rule
 
@@ -189,7 +189,7 @@ Both sources use the same financial business validation rules. Image-derived rec
 - A stale Delivery keeps its `requested_cash_amount` when prepared again; the transfer becomes the current return minus that cash.
 - The transfer and the extra commission do not reach reports, Excel, or the dashboard; those keep using `Record.return_amount`.
 - Preparing or updating a Delivery does not change the Record status, fields, or movements.
-- Delivery preparation changes are audited in `History` with `delivery_id`, the authenticated user, canonical previous/new values, and the fixed reasons `Preparación de entrega creada` or `Preparación de entrega actualizada`.
+- Each delivery preparation writes one history event with `delivery_id` and the authenticated user: `delivery_created` with the reason `Preparación de entrega creada`, or `delivery_updated` with `Preparación de entrega actualizada`. The event lists canonical previous/new values per field. An identical update writes no event.
 - Word generation additionally requires the Record's associated Image.
 - A manual Record may be created and confirmed without an Image; an Image must be attached before Word generation.
 
@@ -199,7 +199,7 @@ Both sources use the same financial business validation rules. Image-derived rec
 - Generation requires a `CONFIRMED` Record, an associated Image with a readable file, a Delivery whose `prepared_return_amount` equals the current Record return total, a valid selected document amount, and cash reconciliation against that selected amount.
 - A stale Delivery blocks generation; the Editor must update the Delivery first. The document never uses an older amount.
 - The amount in words is produced deterministically by `MoneyToWordsService` in the format `... PESOS CC/100 M.N.`; AI is never used.
-- Each successful generation writes one `History` row with `field_name=document_generated`, `delivery_id`, and the reason `Documento Word generado`. Blocked or failed generation writes no History.
+- Each successful generation writes one `document_generated` event with `delivery_id`, the reason `Documento Word generado`, and no changes. Blocked or failed generation writes no event.
 - Generation never changes the Record, Delivery, denominations, or Image. The generated file is not stored.
 
 ## 12. Review, Correction, Confirmation, and Cancellation Rules
@@ -208,19 +208,18 @@ Both sources use the same financial business validation rules. Image-derived rec
 - A record in `NEEDS_REVIEW` may be corrected by replacing its complete business aggregate: company, business period, and ordered movements. Correction preserves `source`, `status`, the associated Image, and the existing `AIProcessing` result.
 - A `CONFIRMED` record may be reopened by submitting the same complete aggregate replacement. The record moves to `NEEDS_REVIEW`; the Editor must confirm it again through the separate confirmation step. Reopening preserves `source`, the associated Image, and the existing `AIProcessing` result.
 - Correction and reopening require a reason. They must not re-run AI, replace the image after AI attempts, or alter the normalized/raw AI result.
-- A replacement `NEEDS_REVIEW` aggregate writes one `History` row per modified field with the previous value, new value, authenticated user, reason, and timestamp. A replacement without differences writes a single `record_updated` event with null values. Reopening additionally writes a `status` `CONFIRMED -> NEEDS_REVIEW` event. A no-change replacement of a `CONFIRMED` record is rejected with `422 RECORD_UPDATE_NO_CHANGES`, keeps the record `CONFIRMED`, and writes no history.
+- A replacement of a `NEEDS_REVIEW` aggregate writes one event with the authenticated user, reason, and timestamp, and one change per modified field with its previous and new value. The event is `record_reviewed` if the record was never `CONFIRMED`, or `record_corrected` if it was. A replacement without differences writes the same event with no changes. Reopening writes one `record_reopened` event whose first change is `status` `CONFIRMED -> NEEDS_REVIEW`, followed by the field changes. A no-change replacement of a `CONFIRMED` record is rejected with `422 RECORD_UPDATE_NO_CHANGES`, keeps the record `CONFIRMED`, and writes no history.
 - A record may be confirmed only from `NEEDS_REVIEW`, after backend revalidation of the complete aggregate and financial rules.
 - AI issues are review signals, not a permanent confirmation block. Once the Editor has corrected the aggregate so it is complete and valid, unresolved AI issues do not prevent confirmation.
 - A record in `NEEDS_REVIEW` or `ERROR` may be canceled with a required reason. Cancellation changes the record to `CANCELED` and preserves its Image and `AIProcessing` evidence.
 - A `CONFIRMED`, `PENDING`, or `PROCESSING` record cannot be canceled in this workflow. `PENDING` and `PROCESSING` may still have work in flight; `CONFIRMED` records follow the audited reopening workflow.
-- Creation, correction, reopening, confirmation, and cancellation are transactional with their `History` events. A failure must leave no partial record, detail, state, or audit changes.
-- History events for this workflow use:
-  - `record_created` with null previous value and `CONFIRMED` or `PENDING` for manual or image creation;
-  - one row per changed field with canonical previous/new values for correction or reopening;
-  - `record_updated` with null previous/new values when a `NEEDS_REVIEW` correction has no differences;
-  - a `status` transition to `NEEDS_REVIEW` when a `CONFIRMED` record is reopened;
-  - a `status` transition to `CONFIRMED` with the source-appropriate fixed reason for confirmation;
-  - a `status` transition to `CANCELED` with the Editor's reason for cancellation.
+- Creation, correction, reopening, confirmation, and cancellation are transactional with their history events. A failure must leave no partial record, detail, state, or audit changes.
+- History events for this workflow (SPEC 31) use these actions; Laravel chooses the action, the frontend only labels it:
+  - `record_created` with a `status` change from null to `CONFIRMED` (manual) or `PENDING` (image);
+  - `record_reviewed` for a `NEEDS_REVIEW` replacement of a record that was never `CONFIRMED`, and `record_corrected` once it was. "Was `CONFIRMED`" means the record has a `status` change to `CONFIRMED`;
+  - `record_reopened` for a `CONFIRMED` replacement: the `status` change to `NEEDS_REVIEW`, then the field changes;
+  - `record_confirmed` with a `status` change to `CONFIRMED` and the source-appropriate fixed reason;
+  - `record_canceled` with a `status` change to `CANCELED` and the Editor's reason.
 
 ### History Value Conventions
 
@@ -228,7 +227,6 @@ Both sources use the same financial business validation rules. Image-derived rec
 - `year`, `week`, and detail `order` use integer text. `status` and `source` use the enum value. A company change uses the company name, not its id.
 - Detail fields use `details[N].campo` (`affiliation`, `bank`, `income`, `order`), where `N` is 1-based and matches the movement's `order`. Adding or removing a movement writes null to values or values to null.
 - `commission_percentage` is a Record field. The Record's `commission` and `return_amount` are derived and write no events of their own; the change is recorded through the percentage or income that caused it.
-- `record_detail_id` remains null because replacement recreates detail rows.
-- `delivery_id` is set for delivery-preparation events. Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Denomination values store the quantity as integer text. The derived `transfer_amount`, `cash_commission`, and `cash_amount` write no events (SPEC 28).
-- Values are canonicalized before comparison, so changes in formatting alone do not create events.
-- AI transitions, retries, and internal pipeline changes are not written to `History`; `AIProcessing` remains their technical evidence.
+- `delivery_id` is set on delivery and Word events. Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals. Denomination values store the quantity as integer text. The derived `transfer_amount`, `cash_commission`, and `cash_amount` write no events (SPEC 28).
+- Values are canonicalized before comparison, so changes in formatting alone do not create changes.
+- AI transitions, retries, and internal pipeline changes are not written to the history; `AIProcessing` remains their technical evidence.

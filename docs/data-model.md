@@ -15,14 +15,14 @@ The TPVS entities below have migrations, Eloquent models, relationships, constra
 
 ## 1. Entity Overview
 
-The MVP contains 9 core entities:
+The MVP contains 10 core entities:
 - `User`
 - `Company`
 - `Record`
 - `RecordDetail`
 - `Image`
 - `AIProcessing`
-- `History`
+- `HistoryEvent` and `HistoryChange` (section 10)
 - `Delivery`
 - `DeliveryCashDenomination`
 
@@ -41,7 +41,7 @@ Represents a person who uses the platform.
 | updated_at | datetime | Yes | Audit timestamp |
 
 Relationship:
-- `User 1:N History`
+- `User 1:N HistoryEvent`
 
 ## 3. Company
 
@@ -84,7 +84,7 @@ Relationships:
 - `Company 0:N Record` while IMAGE data is provisional; MANUAL creation and confirmation require a company.
 - `Record 0:1 Image`
 - `Record 1:N RecordDetail`
-- `Record 1:N History`
+- `Record 1:N HistoryEvent`
 - `Record 0:1 Delivery`
 
 Important rule:
@@ -117,7 +117,8 @@ Represents each movement inside a record.
 
 Relationships:
  - `Record 1:N RecordDetail`
- - `RecordDetail 1:N History`
+
+RecordDetail has no history relation; movement changes are stored as `details[N].field` changes of the Record's events.
 
 Important rule:
 - Since SPEC 27 a movement has no commission, percentage, or return: the commission is global to the `Record`. The former `branch`, `commission_percentage`, `commission`, and `return_amount` columns were removed by editing the base migrations; there was no data migration.
@@ -177,9 +178,9 @@ At manual creation, no `Image` or `AIProcessing` row is created. An `Image` may 
 
 Manual records still use:
 - `RecordDetail`
-- `History`
+- `HistoryEvent` and `HistoryChange`
 
-and they use the same business validations as image-based records. The Editor reviews the data during entry, and Laravel creates a valid manual Record directly as `CONFIRMED` in the creation transaction; it does not pass through `NEEDS_REVIEW` or a separate confirmation action. Manual creation writes one `record_created` History event with `new_value=CONFIRMED` and the fixed reason `Registro creado manualmente`. A `Delivery` and its cash denominations are created later during delivery preparation.
+and they use the same business validations as image-based records. The Editor reviews the data during entry, and Laravel creates a valid manual Record directly as `CONFIRMED` in the creation transaction; it does not pass through `NEEDS_REVIEW` or a separate confirmation action. Manual creation writes one `record_created` history event with a `status` change from null to `CONFIRMED` and the fixed reason `Registro creado manualmente`. A `Delivery` and its cash denominations are created later during delivery preparation.
 
 ## 9. Delivery
 
@@ -203,7 +204,7 @@ Represents the single editable delivery preparation associated with a confirmed 
 Relationships:
 - `Record 0:1 Delivery`
 - `Delivery 1:N DeliveryCashDenomination`
-- `Delivery 1:N History` (when delivery-preparation fields change)
+- `Delivery 1:N HistoryEvent` (delivery preparation and Word generation)
 
 Important rules:
 - A Delivery can only be prepared for a `CONFIRMED` Record.
@@ -217,56 +218,74 @@ Important rules:
 - Preparing or updating a Delivery does not change the Record status, fields, or movements.
 - A valid associated Image is required to generate Word, but it is not required to create a manual Record or prepare its Delivery.
 - The generated Word file is ephemeral and is not stored in this entity.
-- Delivery changes write field-level `History` rows with `delivery_id`, the authenticated user, canonical values, and fixed reasons. See section 10.
+- Delivery changes write one history event with `delivery_id`, the authenticated user, a fixed reason, and one change per field. See section 10.
 
-## 10. History
+## 10. HistoryEvent and HistoryChange
 
-Stores the human change history for the MVP. It uses the existing schema: this phase adds no tables and no migrations.
+Store the human change history, grouped by event (SPEC 31). One `HistoryEvent` is one human action: who, when, why, and which action. Its `HistoryChange` rows are the field-level changes of that action. SPEC 31 replaced the former `histories` table (one row per field) with these two tables; old rows were not kept.
+
+### HistoryEvent (`history_events`)
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| id | UUID / bigint | Yes | Primary key |
-| record_id | FK | Yes | References `Record` |
-| record_detail_id | FK nullable | No | References `RecordDetail` when relevant; null because replacement recreates detail rows |
-| delivery_id | FK nullable | No | References `Delivery` when a delivery-preparation field changed; null for record-only events |
+| id | bigint | Yes | Primary key |
+| record_id | FK | Yes | References `Record`; delivery events also carry the delivery's Record |
+| delivery_id | FK nullable | No | References `Delivery` for delivery and Word events; null for record events |
 | user_id | FK | Yes | Authenticated user who performed the action |
-| field_name | string | Yes | Canonical field name or event name |
-| previous_value | text / JSON | No | Canonical previous value |
-| new_value | text / JSON | No | Canonical new value |
-| reason | text | Yes | Editor's reason or a fixed creation/confirmation reason |
-| created_at | datetime | Yes | Action timestamp; History has no `updated_at` |
+| action | string | Yes | `App\Enums\HistoryAction` value (see below) |
+| reason | text | Yes | Editor's reason or a fixed reason |
+| created_at | datetime | Yes | Action timestamp; no `updated_at` |
+
+Foreign keys to `records`, `deliveries`, and `users` restrict deletion. `record_id`, `delivery_id`, `user_id`, `action`, and `created_at` are indexed.
+
+### HistoryChange (`history_changes`)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| id | bigint | Yes | Primary key; defines the order of changes inside the event |
+| history_event_id | FK | Yes | References `HistoryEvent`; cascade on delete; indexed |
+| field_name | string | Yes | Canonical field name |
+| previous_value | text | No | Canonical previous value |
+| new_value | text | No | Canonical new value |
 
 Relationships:
-- `User 1:N History`
-- `Record 1:N History`
-- `RecordDetail 1:N History`
-- `Delivery 1:N History` (optional delivery reference)
+- `User 1:N HistoryEvent`
+- `Record 1:N HistoryEvent`
+- `Delivery 1:N HistoryEvent` (optional delivery reference)
+- `HistoryEvent 1:N HistoryChange`, ordered by `history_changes.id`
 
-Event conventions:
+### Actions
 
-| Action | `field_name` | `previous_value` | `new_value` | `reason` |
+| `action` | Written by | Changes | `reason` | `delivery_id` |
 | --- | --- | --- | --- | --- |
-| Manual creation | `record_created` | null | `CONFIRMED` | `Registro creado manualmente` |
-| Image creation | `record_created` | null | `PENDING` | `Registro creado desde imagen` |
-| Review correction/reopening | one row per field | previous value | new value | Editor's reason |
-| Review correction without differences | `record_updated` | null | null | Editor's reason |
-| Reopen `CONFIRMED` | `status` | `CONFIRMED` | `NEEDS_REVIEW` | Editor's reason |
-| Confirmation | `status` | `NEEDS_REVIEW` | `CONFIRMED` | Fixed reason by source |
-| Cancellation | `status` | `NEEDS_REVIEW` or `ERROR` | `CANCELED` | Editor's reason |
-| Delivery creation | one row per persisted field | null | canonical value | `Preparación de entrega creada` |
-| Delivery update | one row per changed field | previous value | new value | `Preparación de entrega actualizada` |
+| `record_created` | Manual creation | `status` null → `CONFIRMED` | `Registro creado manualmente` | null |
+| `record_created` | Image creation | `status` null → `PENDING` | `Registro creado desde imagen` | null |
+| `record_reviewed` | Replacement in `NEEDS_REVIEW` of a Record never `CONFIRMED` | one per changed field, or none | Editor's reason | null |
+| `record_corrected` | Replacement in `NEEDS_REVIEW` of a Record that was `CONFIRMED` before | one per changed field, or none | Editor's reason | null |
+| `record_reopened` | Replacement of a `CONFIRMED` Record | `status` `CONFIRMED` → `NEEDS_REVIEW`, then one per changed field | Editor's reason | null |
+| `record_confirmed` | Confirmation | `status` `NEEDS_REVIEW` → `CONFIRMED` | Fixed reason by source | null |
+| `record_canceled` | Cancellation | `status` previous state → `CANCELED` | Editor's reason | null |
+| `delivery_created` | First delivery preparation | null → value for each persisted field and denomination | `Preparación de entrega creada` | Delivery id |
+| `delivery_updated` | Delivery update with differences | one per changed field or denomination | `Preparación de entrega actualizada` | Delivery id |
+| `document_generated` | Successful Word generation | none | `Documento Word generado` | Delivery id |
+
+Event rules:
+- "Was `CONFIRMED` before" means the Record has a `status` change with `new_value=CONFIRMED`. Laravel checks it inside the transaction, with the Record locked. This covers manual creation, confirmation, and reopening.
+- Inside an event, the `status` change comes first, then the fields in snapshot order.
+- A `NEEDS_REVIEW` replacement without differences writes a `record_reviewed` or `record_corrected` event with no changes. A `CONFIRMED` replacement without differences is rejected and writes nothing.
+- An event and its changes are written in the same transaction as the change they describe.
 
 Value conventions:
 - Dates use `Y-m-d`; amounts and percentages use decimal text with two decimals.
 - `year`, `week`, and detail `order` use integer text; `status` and `source` use enum values.
 - Company changes store the company name, not its id.
-- Detail fields use `details[N].campo` (`affiliation`, `bank`, `income`, `order`), with `N` 1-based and equal to the movement `order`. Added details produce null-to-values rows; removed details produce values-to-null rows.
+- Detail fields use `details[N].campo` (`affiliation`, `bank`, `income`, `order`), with `N` 1-based and equal to the movement `order`. Added details produce null-to-value changes; removed details produce value-to-null changes.
 - `commission_percentage` is audited as a Record field. The derived `commission` and `return_amount` write no events (SPEC 27).
 - Delivery fields use `delivery_date`, `delivered_by_name`, `received_by_name`, `prepared_return_amount`, `requested_cash_amount`, `cash_commission_percentage`, and `denominations[1000.00]`-style entries using the canonical denomination with two decimals; the stored value is the integer quantity. The derived `cash_commission` and `cash_amount` write no events (SPEC 28).
-- Delivery creation writes one row per persisted field with a null previous value. Delivery updates write only changed fields; an identical update writes no History.
-- Values are canonicalized before comparison, so formatting-only differences do not create events.
-- AI transitions and retries are not written to `History`; `AIProcessing` remains their technical evidence.
-- The history is append-only: no update or delete endpoint exists, and event rows cannot be edited by clients.
+- Delivery creation writes one change per persisted field with a null previous value. Delivery updates write only changed fields; an identical update writes no event.
+- Values are canonicalized before comparison, so formatting-only differences do not create changes.
+- AI transitions and retries are not written to the history; `AIProcessing` remains their technical evidence.
+- The history is append-only: no update or delete endpoint exists, and events and changes cannot be edited by clients.
 
 ## 11. DeliveryCashDenomination
 
@@ -303,10 +322,9 @@ Company 1 ─── N Record 0..1 Image 0..N AIProcessing
                     ├── 1 ─── N RecordDetail
                     ├── 0..1 ─── 1 Delivery ─── N DeliveryCashDenomination
                     │
-                    └── 1 ─── N History
+                    └── 1 ─── N HistoryEvent 1 ─── N HistoryChange
 User 1 ─────────────┘
-RecordDetail 1 ─── N History
-Delivery 0..1 ─── N History
+Delivery 0..1 ─── N HistoryEvent
 ```
 
 ## 13. Recommended Types

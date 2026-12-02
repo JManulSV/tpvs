@@ -113,7 +113,7 @@ ProcessImageJob -> AI provider interface -> Ollama provider
 - The job locks its aggregate before provider work; duplicate or stale jobs must not call Ollama.
 - The initial cycle allows up to three provider calls, retrying only connection errors, timeouts, and HTTP 5xx. Structural failures and HTTP 4xx are terminal.
 - A manual retry (only from `ERROR`) makes exactly one provider call.
-- A usable extraction moves to `Record.NEEDS_REVIEW` / `AIProcessing.COMPLETED`. **No AI job ever moves a Record to `CONFIRMED`**, and this workflow writes no `History` rows.
+- A usable extraction moves to `Record.NEEDS_REVIEW` / `AIProcessing.COMPLETED`. **No AI job ever moves a Record to `CONFIRMED`**, and this workflow writes no history.
 - Timeouts: HTTP client ≤ 300 s, worker `--timeout=330`, `DB_QUEUE_RETRY_AFTER=360`. The worker leaves retries to the job's `$tries`.
 
 ## 5. Security
