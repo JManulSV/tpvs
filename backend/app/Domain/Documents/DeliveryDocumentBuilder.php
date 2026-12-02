@@ -34,6 +34,12 @@ class DeliveryDocumentBuilder
 
     private const COLOR_BORDER = 'BFBFBF';
 
+    private const COLOR_HEADER = 'E6E6E6';
+
+    private const COLOR_SECTION_BAR = '595959';
+
+    private const TABLE_FONT_SIZE = 9.5;
+
     /** Maximum image box in points, sized so the receipt fits on one Letter page. */
     private const IMAGE_MAX_WIDTH = 300;
 
@@ -142,12 +148,7 @@ class DeliveryDocumentBuilder
 
         $this->addImagePanel($section, $imagePath);
 
-        $section->addText(
-            'Mismos que se entregan de la siguiente manera:',
-            [],
-            ['spaceBefore' => 240, 'spaceAfter' => 120],
-        );
-
+        $this->addSectionTitle($section, 'FORMA DE ENTREGA', 'Mismos que se entregan de la siguiente manera:');
         $this->addReturnSplitTable($section, $delivery, $split);
 
         // Without cash to deliver there is no breakdown, gross cash, document amount or change to print.
@@ -260,24 +261,48 @@ class DeliveryDocumentBuilder
     }
 
     /**
+     * Bold uppercase title with a dark bar on its left and, optionally, a
+     * short grey note aligned to the right.
+     */
+    private function addSectionTitle(Section $section, string $title, ?string $aside = null): void
+    {
+        $table = $section->addTable($this->layoutTableStyle());
+        $titleWidth = $aside === null ? self::CONTENT_WIDTH : 4372;
+        $spacing = ['spaceBefore' => 280, 'spaceAfter' => 40];
+
+        $table->addRow();
+        $table->addCell($titleWidth, [
+            'borderLeftSize' => 24,
+            'borderLeftColor' => self::COLOR_SECTION_BAR,
+            'valign' => 'bottom',
+        ])->addText($title, ['bold' => true, 'size' => 10], $spacing + ['indentation' => ['left' => 120]]);
+
+        if ($aside !== null) {
+            $table->addCell(self::CONTENT_WIDTH - $titleWidth, ['valign' => 'bottom'])->addText(
+                $aside,
+                ['size' => self::TABLE_FONT_SIZE, 'color' => self::COLOR_SECONDARY],
+                $spacing + ['alignment' => Jc::END],
+            );
+        }
+    }
+
+    /**
      * TIPO | COMISIÓN | RETORNO, always with both rows. Only the extra cash
      * commission is shown: the base commission is already out of the official return.
      * The cash row shows the stored net cash; the adjusted amount is printed below.
      */
     private function addReturnSplitTable(Section $section, Delivery $delivery, DeliverySplit $split): void
     {
-        $table = $section->addTable([
-            'borderSize' => 6,
-            'borderColor' => '000000',
-            'alignment' => Jc::CENTER,
-            'cellMargin' => 40,
-        ]);
+        $widths = [4372, 2800, 2800];
+        $alignments = [Jc::START, Jc::END, Jc::END];
 
-        $header = ['bold' => true];
+        $table = $section->addTable($this->dataTableStyle());
+
         $table->addRow();
-        $table->addCell(2800)->addText('TIPO', $header, ['alignment' => Jc::CENTER]);
-        $table->addCell(2400)->addText('COMISIÓN', $header, ['alignment' => Jc::CENTER]);
-        $table->addCell(2400)->addText('RETORNO', $header, ['alignment' => Jc::CENTER]);
+        foreach (['TIPO', 'COMISIÓN', 'RETORNO'] as $i => $label) {
+            $table->addCell($widths[$i], $this->dataCellStyle(self::COLOR_HEADER))
+                ->addText($label, ['bold' => true, 'size' => self::TABLE_FONT_SIZE], ['alignment' => $alignments[$i]]);
+        }
 
         $rows = [
             ['Transferencia', $this->money('0.00'), $this->money($split->transferAmount)],
@@ -288,12 +313,46 @@ class DeliveryDocumentBuilder
             ],
         ];
 
-        foreach ($rows as [$type, $commission, $return]) {
+        foreach ($rows as $row) {
             $table->addRow();
-            $table->addCell(2800)->addText($type, [], ['alignment' => Jc::START]);
-            $table->addCell(2400)->addText($commission, [], ['alignment' => Jc::END]);
-            $table->addCell(2400)->addText($return, [], ['alignment' => Jc::END]);
+            foreach ($row as $i => $value) {
+                $table->addCell($widths[$i], $this->dataCellStyle())->addText(
+                    $value,
+                    ['size' => self::TABLE_FONT_SIZE] + ($i === 2 ? ['bold' => true] : []),
+                    ['alignment' => $alignments[$i]],
+                );
+            }
         }
+    }
+
+    /**
+     * Full-width data table without vertical borders; rows are separated by
+     * the bottom border of their cells.
+     *
+     * @return array<string, mixed>
+     */
+    private function dataTableStyle(int $width = self::CONTENT_WIDTH): array
+    {
+        return [
+            'width' => $width,
+            'unit' => TblWidth::TWIP,
+            'layout' => TableStyle::LAYOUT_FIXED,
+            'cellMarginTop' => 50,
+            'cellMarginBottom' => 50,
+            'cellMarginLeft' => 100,
+            'cellMarginRight' => 100,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function dataCellStyle(?string $fill = null): array
+    {
+        return array_filter([
+            'borderBottomSize' => 4,
+            'borderBottomColor' => self::COLOR_BORDER,
+            'bgColor' => $fill,
+            'valign' => 'center',
+        ], fn ($value): bool => $value !== null);
     }
 
     /** @param  array<string, int>  $quantities  keyed by canonical denomination */

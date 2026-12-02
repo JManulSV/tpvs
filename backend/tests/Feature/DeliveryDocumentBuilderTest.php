@@ -288,6 +288,34 @@ class DeliveryDocumentBuilderTest extends TestCase
         ], $rows);
     }
 
+    public function test_the_return_split_section_has_a_titled_header_and_the_new_table_style(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'));
+        $text = $this->documentText($path);
+
+        $this->assertMatchesRegularExpression('/^FORMA DE ENTREGA$/m', $text);
+        $this->assertMatchesRegularExpression('/^Mismos que se entregan de la siguiente manera:$/m', $text);
+        $this->assertLessThan(strpos($text, 'TIPO'), strpos($text, 'FORMA DE ENTREGA'));
+
+        [$xpath, $table] = $this->tableNode($path, 'TIPO');
+        $w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+        $this->assertSame(0, $xpath->query('./w:tblPr/w:tblBorders/*[not(@w:val="none" or @w:val="nil")]', $table)->length);
+        $this->assertSame(0, $xpath->query('.//w:tcBorders/w:left|.//w:tcBorders/w:right', $table)->length);
+
+        foreach ($xpath->query('./w:tr[1]/w:tc', $table) as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+
+        foreach ($xpath->query('./w:tr[position() > 1]', $table) as $row) {
+            $cells = $row->getElementsByTagNameNS($w, 'tc');
+            $this->assertSame('BFBFBF', $xpath->evaluate('string(./w:tcPr/w:tcBorders/w:bottom/@w:color)', $cells->item(0)));
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(0))->length);
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cells->item(2))->length, 'RETORNO is bold.');
+        }
+    }
+
     public function test_mixed_split_prints_transfer_plus_document_amount_and_both_tables(): void
     {
         // 200.00 return, 100.00 requested at 10% → 100.00 transfer, 10.00 commission, 90.00 cash.
@@ -501,6 +529,28 @@ class DeliveryDocumentBuilderTest extends TestCase
      */
     private function tableRows(string $path, string $firstCell, bool $inFooter = false): array
     {
+        [$xpath, $table] = $this->tableNode($path, $firstCell, $inFooter);
+
+        $rows = [];
+        foreach ($xpath->query('./w:tr', $table) as $row) {
+            $cells = [];
+            foreach ($xpath->query('./w:tc', $row) as $cell) {
+                $cells[] = $cell->textContent;
+            }
+            $rows[] = $cells;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The only table whose first cell reads $firstCell, with an XPath bound to
+     * the `w` namespace.
+     *
+     * @return array{0: \DOMXPath, 1: \DOMElement}
+     */
+    private function tableNode(string $path, string $firstCell, bool $inFooter = false): array
+    {
         $dom = new \DOMDocument;
         $dom->loadXML($inFooter ? $this->footerXml($path) : $this->documentXml($path));
         $xpath = new \DOMXPath($dom);
@@ -516,16 +566,7 @@ class DeliveryDocumentBuilderTest extends TestCase
 
         $this->assertCount(1, $matches, "Expected exactly one table whose first cell is \"{$firstCell}\".");
 
-        $rows = [];
-        foreach ($xpath->query('./w:tr', $matches[0]) as $row) {
-            $cells = [];
-            foreach ($xpath->query('./w:tc', $row) as $cell) {
-                $cells[] = $cell->textContent;
-            }
-            $rows[] = $cells;
-        }
-
-        return $rows;
+        return [$xpath, $matches[0]];
     }
 
     /** @return list<string> */
