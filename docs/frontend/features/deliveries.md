@@ -2,7 +2,7 @@
 
 ## SPECs
 
-SPEC 11 (preparation), SPEC 12 (Word), SPEC 14 (cash adjustment and customer change), SPEC 22 (redesign), SPEC 28 (transfer and cash split with an extra cash commission). Status: [`../../roadmap.md`](../../roadmap.md).
+SPEC 11 (preparation), SPEC 12 (Word), SPEC 14 (cash adjustment and customer change), SPEC 22 (redesign), SPEC 28 (transfer and cash split with an extra cash commission), SPEC 32 (new Word receipt layout). Status: [`../../roadmap.md`](../../roadmap.md).
 
 **Pending:** manual browser verification of the SPEC 22 layout ([Delivery preparation screen (SPEC 22)](#delivery-preparation-screen-spec-22)).
 
@@ -154,7 +154,7 @@ For `CASH_MISMATCH` and `CHANGE_REQUIRED`, the backend includes `expected_amount
 - A stale warning is shown when `is_stale=true`.
 - A preparation cash shortfall greater than `$1.00` displays backend expected/cash/difference values; a Word-generation `CASH_MISMATCH` or `CHANGE_REQUIRED` preserves those values and explains the correction needed.
 - Word generation sends the selected document amount and change declaration without adding either to the preparation payload.
-- The Word document shows the transfer plus the selected amount in digits and words, the `TIPO | COMISIÓN | RETORNO` table, and, only with cash, the gross denomination total, and calculated customer change when the excess is greater than `$1.00`.
+- The Word document shows the transfer plus the selected amount in digits and words, the `TIPO | SOLICITADO | COMISIÓN | RETORNO` table with a `TOTAL` row, the denomination table (in zeros without cash), the «Total en efectivo» and «IMPORTE DE ENTREGA» cards, and calculated customer change when the excess is greater than `$1.00` (SPEC 32; layout in [`../../document-generation.md`](../../document-generation.md)).
 - Saving invalidates the delivery query and the Record history query.
 - `VIEWER` sees read-only values and no save action.
 - If the Record is not `CONFIRMED` and no Delivery exists, the screen explains that preparation requires confirmation.

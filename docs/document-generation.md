@@ -150,31 +150,29 @@ Checks run in that order, inside a transaction that locks the Record and Deliver
 
 ### Document Content
 
-The document reproduces the current office format. It is built in code with PHPWord rather than from a `.docx` template.
+The document follows the layout of [`design/templates/DeliveryReceipt.pdf`](design/templates/DeliveryReceipt.pdf) (SPEC 32). It is built in code with PHPWord rather than from a `.docx` template. It fits on one Letter page.
 
-The document includes:
-- delivery date;
-- fixed location text: `GUADALAJARA JALISCO`;
-- delivering person's name;
-- receiving person's name, when provided;
-- the amount received: `transfer_amount` plus the selected document amount (SPEC 28);
-- that amount in words;
-- the split table `TIPO | COMISIÓN | RETORNO` (SPEC 28);
-- gross cash total and selected document amount, only when there is cash;
-- calculated customer change when the excess exceeds `$1.00` and was declared;
-- week start date;
-- week end date;
-- year;
-- original received image;
-- Delivery cash breakdown table, only when there is cash;
-- editor signature;
-- receiver signature.
+The document includes, in this order:
+- header: «RECIBO DE ENTREGA», «Uso de terminal bancaria», the delivery date, and `Guadalajara, Jalisco`, over a thick black line;
+- the statement: delivering person's name, the amount received (`transfer_amount` plus the selected document amount, SPEC 28) in digits and words, and the week;
+- original received image, in a grey panel;
+- «FORMA DE ENTREGA»: the split table `TIPO | SOLICITADO | COMISIÓN | RETORNO` with a `TOTAL` row;
+- «DESGLOSE DE EFECTIVO», always (in zeros when everything goes by transfer): the denomination table on the left, and on the right the cards «Total en efectivo», «IMPORTE DE ENTREGA», and, when the excess exceeds `$1.00` and was declared, «Cambio que dará el cliente»;
+- signatures in the page footer: ENTREGA with the delivering person's name, RECIBE with the receiving person's name or «Nombre y firma».
+
+### Typography and Style
+
+- Calibri everywhere (also as the East Asian font); LibreOffice substitutes Carlito, which has the same metrics.
+- Panels and cards are table cells with square corners: grey fills `F2F2F2` (image panel) and `E6E6E6` (table headers, highlighted rows, `TOTAL`, change card), light borders `BFBFBF`, secondary text `808080`.
+- Section titles have a `595959` bar on their left.
+- «IMPORTE DE ENTREGA» is the largest amount, in a card with a thick black border. The cards are narrower than their column (`CARD_RIGHT_INSET`, 180 twips) so Word does not draw that border past the right margin.
+- The body and the footer end with a 1 pt empty paragraph: Word adds a full-size paragraph after a closing table, which would open a blank second page.
 
 ### Denomination Table
 
 The table contains:
 
-| Denomination | Quantity | Total |
+| DENOMINACIÓN | CANTIDAD | TOTAL |
 | --- | ---: | ---: |
 | $1,000 |  |  |
 | $500 |  |  |
@@ -187,86 +185,73 @@ The table contains:
 | $2 |  |  |
 | $1 |  |  |
 | $0.50 |  |  |
-| Total |  |  |
 
-`$0.50` is officially included in the model and in the document.
+`$0.50` is officially included in the model and in the document. Rows with quantity greater than `0` are bold with an `E6E6E6` fill; rows at `0` are grey. The gross total is the «Total en efectivo» card, not a table row.
 
 ### Office Format (Reference Mockup)
 
+The PDF case: return `5,236.00`, requested cash `2,636.00` at `0.80`%, document amount `2,614.00`, breakdown `$2,700.00`, change `$86.00`.
+
 ```text
-                 MIÉRCOLES 08 DE JULIO DE 2026, GUADALAJARA, JALISCO.
+RECIBO DE ENTREGA                                   Martes 01 de diciembre de 2026
+Uso de terminal bancaria                                      Guadalajara, Jalisco
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+Mediante la presente hago constar que recibí por parte del C. TEST EDITOR, la
+cantidad de $5,214.00 (CINCO MIL DOSCIENTOS CATORCE PESOS 00/100 M.N.) por
+concepto del uso de la terminal bancaria, correspondiente a la semana del
+16 DE NOVIEMBRE AL 22 DE NOVIEMBRE DE 2026.
 
-    Mediante la presente hago constar que recibí por parte del C. SOL QUEZAL
-    FLORES GÓMEZ, la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100
-    M.N.) por concepto del uso de la terminal bancaria, correspondiente a la semana
-    del 07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                               [ IMAGEN ]                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
 
+▌FORMA DE ENTREGA                     Mismos que se entregan de la siguiente manera:
+ TIPO                  SOLICITADO            COMISIÓN                RETORNO
+ Transferencia          $2,600.00               $0.00              $2,600.00
+ Efectivo               $2,636.00      0.80% · $21.09              $2,614.91
+ TOTAL                  $5,236.00              $21.09              $5,214.91
 
-                  +------------------------------------------+
-                  |                                          |
-                  |                 IMAGEN                   |
-                  |                                          |
-                  +------------------------------------------+
+▌DESGLOSE DE EFECTIVO
+ DENOMINACIÓN   CANTIDAD        TOTAL        ┌──────────────────────────────┐
+ $1,000             0           $0.00        │ Total en efectivo            │
+ $500               5       $2,500.00        │                    $2,700.00 │
+ $200               1         $200.00        └──────────────────────────────┘
+ $100               0           $0.00        ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ …                                           ┃ IMPORTE DE ENTREGA           ┃
+ $0.50              0           $0.00        ┃                  $2,614.00   ┃
+                                             ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+                                             ┌──────────────────────────────┐
+                                             │ Cambio que dará el cliente   │
+                                             │                       $86.00 │
+                                             └──────────────────────────────┘
 
-
-    Mismos que se entregan de la siguiente manera:
-
-
-           +----------------+--------------------+--------------+
-           |      TIPO      |      COMISIÓN      |   RETORNO    |
-           +----------------+--------------------+--------------+
-           | Transferencia  |              $0.00 |        $0.00 |
-           | Efectivo       |     0.00% · $0.00  |      $920.00 |
-           +----------------+--------------------+--------------+
-
-
-           +--------------------+------------+----------------+
-           |    DENOMINACION    |  CANTIDAD  |     TOTAL      |
-           +--------------------+------------+----------------+
-           |               1000 |      0     |         $0.00  |
-           |                500 |      1     |       $500.00  |
-           |                200 |      2     |       $400.00  |
-           |                100 |      0     |         $0.00  |
-           |                 50 |      0     |         $0.00  |
-           |                 20 |      0     |         $0.00  |
-           |                 10 |      2     |        $20.00  |
-           |                  5 |      0     |         $0.00  |
-           |                  2 |      0     |         $0.00  |
-           |                  1 |      0     |         $0.00  |
-           |                0.5 |      0     |         $0.00  |
-           +--------------------+------------+----------------+
-                                      Total: $920.00
-                                      Importe de entrega: $920.00
-
-
-             ENTREGA                                  RECIBE
-
-
-        ____________________                    ____________________
-        SOL QUEZAL FLORES GÓMEZ                   (received_by_name)
+   ──────────────────────────                 ──────────────────────────
+           ENTREGA                                     RECIBE
+         TEST EDITOR                                Nombre y firma
 ```
 
 ### Data Mapping
 
 | Element | Source | Format |
 | --- | --- | --- |
-| Heading | `Delivery.delivery_date` and the fixed text `GUADALAJARA, JALISCO.` | Spanish weekday and month, uppercase with accents: `MIÉRCOLES 08 DE JULIO DE 2026` |
-| `C. {name}` | `Delivery.delivered_by_name` | Uppercase |
+| Header | «RECIBO DE ENTREGA», «Uso de terminal bancaria»; `Delivery.delivery_date` and the fixed text `Guadalajara, Jalisco` | `SpanishDateFormatter::longDate()`: `Martes 01 de diciembre de 2026` (capitalized weekday, lowercase month) |
+| `C. {name}` | `Delivery.delivered_by_name` | Uppercase, bold |
 | Official return used for staleness | Current Record return total (equal to `prepared_return_amount`) | Persisted and not adjusted |
-| Amount received | `transfer_amount` + valid `document_return_amount` selected by the Editor (SPEC 28) | Transfer `$100.00` + document `$90.00` = `$190.00`; all transfer: `$200.00` |
-| Amount in words | `MoneyToWordsService` applied to that sum | `CIENTO NOVENTA PESOS 00/100 M.N.`, in parentheses |
+| Amount received | `transfer_amount` + valid `document_return_amount` selected by the Editor (SPEC 28) | Transfer `$2,600.00` + document `$2,614.00` = `$5,214.00`; all transfer of `200.00`: `$200.00`. Bold |
+| Amount in words | `MoneyToWordsService` applied to that sum | `CINCO MIL DOSCIENTOS CATORCE PESOS 00/100 M.N.`, in parentheses, bold with the amount |
 | Concept | Fixed text | `uso de la terminal bancaria` |
-| Week | `Record.week_start_date`, `week_end_date`, `year` | `07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026`; when start and end years differ: `29 DE DICIEMBRE DE 2025 AL 04 DE ENERO DE 2026` |
-| Image | The Record's `Image` | Centered and scaled proportionally to fit a `300 × 160 pt` box (SPEC 29; it is never enlarged, so small images keep their size); WebP is converted to a temporary PNG |
-| Split table (SPEC 28) | After «Mismos que se entregan de la siguiente manera:», always two rows | `Transferencia` · `$0.00` · `transfer_amount`; `Efectivo` · `{cash_commission_percentage}% · {cash_commission}` · `cash_amount`. «COMISIÓN» shows only the extra commission; the base commission is already in the official return |
-| Table | Only when `cash_amount > 0`. All 11 official denominations, highest first | Denomination without `$` (`1000` … `0.5`); integer quantity, `0` when absent; row total `$0.00` |
-| Totals below the table | Only when `cash_amount > 0`. `Total: {gross}` (gross denomination sum, SPEC 29: formerly «Efectivo bruto»), selected document amount, and customer change line when applicable | `Total: $150.00`, `Importe de entrega: $120.00`, `Cambio que dará el cliente: $30.00` |
-| Signatures | `ENTREGA` / `RECIBE` with a signature line, in the page footer on every receipt (SPEC 29) so they stay at the bottom of the sheet, with or without cash. The bottom margin is `2835` twips to reserve their space; the other margins stay `1134` | `delivered_by_name` under ENTREGA; `received_by_name` or blank under RECIBE |
+| Week | `Record.week_start_date`, `week_end_date`, `year` | `16 DE NOVIEMBRE AL 22 DE NOVIEMBRE DE 2026`; when start and end years differ: `29 DE DICIEMBRE DE 2025 AL 04 DE ENERO DE 2026`. Bold, followed by a period |
+| Image | The Record's `Image` | In a full-width `F2F2F2` panel, centered and scaled proportionally to fit a `300 × 160 pt` box (SPEC 29; it is never enlarged, so small images keep their size); WebP is converted to a temporary PNG |
+| Split table (SPEC 28, SPEC 32) | Under «FORMA DE ENTREGA», always two rows and `TOTAL` | `Transferencia` · `transfer_amount` · `$0.00` · `transfer_amount`; `Efectivo` · `requested_cash_amount` · `{cash_commission_percentage}% · {cash_commission}` · `cash_amount`; `TOTAL` · sum of SOLICITADO · `cash_commission` · sum of RETORNO. SOLICITADO is the base before the extra commission (`SOLICITADO − COMISIÓN = RETORNO`). «COMISIÓN» shows only the extra commission; the base commission is already in the official return. Only RETORNO and the `TOTAL` row are bold |
+| `TOTAL` row | Sum of each column with `Money` (BCMath) | The RETORNO total uses `cash_amount`, so it can differ from the statement, which uses the rounded document amount: `$5,214.91` vs `$5,214.00` |
+| Denomination table | Always. All 11 official denominations, highest first | `$1,000` … `$0.50`; integer quantity, `0` when absent; row total `$0.00` |
+| Cards | «Total en efectivo» (gross denomination sum), «IMPORTE DE ENTREGA» (selected document amount), and «Cambio que dará el cliente» when applicable | `$2,700.00`, `$2,614.00`, `$86.00` |
+| Signatures | `ENTREGA` / `RECIBE` over a solid line, in the page footer on every receipt (SPEC 29) so they stay at the bottom of the sheet, with or without cash. The bottom margin is `2835` twips to reserve their space; the other margins stay `1134` | `delivered_by_name` in uppercase under ENTREGA; `received_by_name` in uppercase under RECIBE, or «Nombre y firma» in grey when it is empty or blank |
 
-With `cash_amount = 0.00` (everything by transfer) the denomination table and the «Total», «Importe de entrega», and «Cambio que dará el cliente» lines are omitted; the split table and the footer signatures remain.
+With `cash_amount = 0.00` (everything by transfer) the «DESGLOSE DE EFECTIVO» section is still printed (SPEC 32): the 11 rows in `0` / `$0.00`, «Total en efectivo» and «IMPORTE DE ENTREGA» at `$0.00`, and no change card. The PUT rule (empty breakdown without cash) does not change.
 
-The document does not print the original official return separately. That amount remains in the database and is used to detect a stale Delivery. The table total is always gross cash; customer change is shown as a separate calculated line only when gross cash exceeds the selected document amount by more than `$1.00` and the Editor declared it. The selected document amount and gross cash should be labeled distinctly in the document rather than shown as two unlabeled totals.
+The document does not print the original official return separately. That amount remains in the database and is used to detect a stale Delivery. «Total en efectivo» is always gross cash; customer change is shown as a separate calculated card only when gross cash exceeds the selected document amount by more than `$1.00` and the Editor declared it.
 
 ## 4. Generation Rules
 
@@ -304,7 +289,7 @@ Each successful generation writes one history event with `action=document_genera
 
 ## 5. Layout Rules
 
-The office document is the visual reference. The layout is implemented in code by `DeliveryDocumentBuilder` with PHPWord; there is no `.docx` template in the MVP.
+[`design/templates/DeliveryReceipt.pdf`](design/templates/DeliveryReceipt.pdf) is the visual reference (SPEC 32). The layout is implemented in code by `DeliveryDocumentBuilder` with PHPWord; there is no `.docx` template in the MVP.
 
 The dynamic data belongs to the system. A future editable template may replace the builder without changing the endpoint.
 
