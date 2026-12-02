@@ -228,6 +228,27 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertLessThanOrEqual(160, $height);
     }
 
+    public function test_the_image_sits_in_a_grey_panel_and_keeps_the_spec_29_scale(): void
+    {
+        $dom = new \DOMDocument;
+        $dom->loadXML($this->documentXml($this->build($this->delivery(), $this->image('png', 2000, 1000))));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $xpath->registerNamespace('v', 'urn:schemas-microsoft-com:vml');
+
+        $shapes = $xpath->query('//v:shape');
+        $this->assertCount(1, $shapes);
+
+        $cell = $xpath->query('ancestor::w:tc[1]', $shapes->item(0))->item(0);
+        $this->assertNotNull($cell, 'The image must be inside a table cell.');
+        $this->assertSame('F2F2F2', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+        $this->assertStringContainsString('width:300pt; height:150pt', $shapes->item(0)->getAttribute('style'));
+
+        $table = $xpath->query('ancestor::w:tbl[1]', $cell)->item(0);
+        $this->assertSame('BFBFBF', $xpath->evaluate('string(./w:tblPr/w:tblBorders/w:top/@w:color)', $table));
+        $this->assertSame('4', $xpath->evaluate('string(./w:tblPr/w:tblBorders/w:top/@w:sz)', $table));
+    }
+
     public function test_an_unreadable_image_fails_and_leaves_no_temporary_documents(): void
     {
         $before = glob(sys_get_temp_dir().'/tpvs-delivery-*') ?: [];

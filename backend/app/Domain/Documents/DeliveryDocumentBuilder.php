@@ -30,6 +30,10 @@ class DeliveryDocumentBuilder
 
     private const COLOR_SECONDARY = '808080';
 
+    private const COLOR_PANEL = 'F2F2F2';
+
+    private const COLOR_BORDER = 'BFBFBF';
+
     /** Maximum image box in points, sized so the receipt fits on one Letter page. */
     private const IMAGE_MAX_WIDTH = 300;
 
@@ -136,12 +140,7 @@ class DeliveryDocumentBuilder
             $this->dates->weekRange($record->week_start_date, $record->week_end_date),
         );
 
-        [$width, $height] = $this->scaledImageSize($imagePath);
-        $section->addImage($imagePath, [
-            'width' => $width,
-            'height' => $height,
-            'alignment' => Jc::CENTER,
-        ]);
+        $this->addImagePanel($section, $imagePath);
 
         $section->addText(
             'Mismos que se entregan de la siguiente manera:',
@@ -217,6 +216,30 @@ class DeliveryDocumentBuilder
         $run->addText(' por concepto del uso de la terminal bancaria, correspondiente a la semana del ');
         $run->addText($weekRange, $bold);
         $run->addText('.');
+    }
+
+    /**
+     * The image centered in a full-width grey panel with a thin border. The
+     * image keeps its SPEC 29 box and is never enlarged.
+     */
+    private function addImagePanel(Section $section, string $imagePath): void
+    {
+        $table = $section->addTable([
+            'width' => self::CONTENT_WIDTH,
+            'unit' => TblWidth::TWIP,
+            'layout' => TableStyle::LAYOUT_FIXED,
+            'borderSize' => 4,
+            'borderColor' => self::COLOR_BORDER,
+            'cellMargin' => 120,
+        ]);
+
+        $table->addRow();
+        [$width, $height] = $this->scaledImageSize($imagePath);
+        $table->addCell(self::CONTENT_WIDTH, ['bgColor' => self::COLOR_PANEL])->addImage($imagePath, [
+            'width' => $width,
+            'height' => $height,
+            'alignment' => Jc::CENTER,
+        ]);
     }
 
     /**
