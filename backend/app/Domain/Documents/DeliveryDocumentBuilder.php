@@ -129,17 +129,11 @@ class DeliveryDocumentBuilder
 
         $this->addHeader($section, $delivery);
 
-        $section->addText(
-            sprintf(
-                'Mediante la presente hago constar que recibí por parte del C. %s, la cantidad de %s (%s) '
-                .'por concepto del uso de la terminal bancaria, correspondiente a la semana del %s',
-                mb_strtoupper($delivery->delivered_by_name),
-                $this->money($receivedAmount),
-                $this->moneyToWords->convert($receivedAmount),
-                $this->dates->weekRange($record->week_start_date, $record->week_end_date),
-            ),
-            [],
-            ['alignment' => Jc::BOTH, 'spaceBefore' => 240, 'spaceAfter' => 240],
+        $this->addStatement(
+            $section,
+            mb_strtoupper($delivery->delivered_by_name),
+            $receivedAmount,
+            $this->dates->weekRange($record->week_start_date, $record->week_end_date),
         );
 
         [$width, $height] = $this->scaledImageSize($imagePath);
@@ -205,6 +199,24 @@ class DeliveryDocumentBuilder
         $right = $table->addCell(self::CONTENT_WIDTH - $leftWidth, array_merge($rule, ['valign' => 'bottom']));
         $right->addText($this->dates->longDate($delivery->delivery_date), ['bold' => true], ['alignment' => Jc::END]);
         $right->addText(self::CITY, ['color' => self::COLOR_SECONDARY], ['alignment' => Jc::END]);
+    }
+
+    /**
+     * The opening sentence. The name, the amount with its words and the week
+     * are bold; the sentence ends with a period.
+     */
+    private function addStatement(Section $section, string $deliveredBy, string $amount, string $weekRange): void
+    {
+        $bold = ['bold' => true];
+        $run = $section->addTextRun(['alignment' => Jc::BOTH, 'spaceBefore' => 240, 'spaceAfter' => 240]);
+
+        $run->addText('Mediante la presente hago constar que recibí por parte del ');
+        $run->addText('C. '.$deliveredBy, $bold);
+        $run->addText(', la cantidad de ');
+        $run->addText($this->money($amount).' ('.$this->moneyToWords->convert($amount).')', $bold);
+        $run->addText(' por concepto del uso de la terminal bancaria, correspondiente a la semana del ');
+        $run->addText($weekRange, $bold);
+        $run->addText('.');
     }
 
     /**

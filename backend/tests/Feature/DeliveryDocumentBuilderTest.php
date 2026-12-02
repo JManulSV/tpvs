@@ -52,6 +52,21 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/^(ENTREGA|RECIBE)$/m', $text);
     }
 
+    public function test_the_statement_bolds_name_amount_and_week_and_ends_with_a_period(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'));
+
+        $this->assertSame([
+            'C. SOL QUEZAL FLORES GÓMEZ',
+            '$920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)',
+            '07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026',
+        ], $this->boldRunsOfParagraph($path, 'Mediante la presente'));
+        $this->assertMatchesRegularExpression(
+            '/^Mediante la presente hago constar que recibí por parte del C\. .+ DE 2026\.$/m',
+            $this->documentText($path),
+        );
+    }
+
     public function test_calibri_is_the_default_font(): void
     {
         $styles = $this->zipEntry($this->build($this->delivery(), $this->image('jpeg')), 'word/styles.xml');
@@ -389,6 +404,32 @@ class DeliveryDocumentBuilderTest extends TestCase
     private function documentXml(string $path): string
     {
         return $this->zipEntry($path, 'word/document.xml');
+    }
+
+    /**
+     * Texts of the bold runs in the body paragraph that starts with $startsWith.
+     *
+     * @return list<string>
+     */
+    private function boldRunsOfParagraph(string $path, string $startsWith): array
+    {
+        $dom = new \DOMDocument;
+        $dom->loadXML($this->documentXml($path));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+        $paragraphs = array_values(array_filter(
+            iterator_to_array($xpath->query('//w:body//w:p')),
+            fn (\DOMNode $paragraph): bool => str_starts_with($paragraph->textContent, $startsWith),
+        ));
+        $this->assertCount(1, $paragraphs, "Expected exactly one paragraph starting with \"{$startsWith}\".");
+
+        $bold = [];
+        foreach ($xpath->query('./w:r[w:rPr/w:b[not(@w:val="0")]]', $paragraphs[0]) as $run) {
+            $bold[] = $run->textContent;
+        }
+
+        return $bold;
     }
 
     private function zipEntry(string $path, string $name): string
