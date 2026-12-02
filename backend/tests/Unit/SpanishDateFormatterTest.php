@@ -10,37 +10,37 @@ use PHPUnit\Framework\TestCase;
 class SpanishDateFormatterTest extends TestCase
 {
     /** @return array<string, array{string, string}> */
-    public static function headings(): array
+    public static function longDates(): array
     {
         return [
-            'wednesday' => ['2026-07-08', 'MIÉRCOLES 08 DE JULIO DE 2026'],
-            'saturday' => ['2026-09-19', 'SÁBADO 19 DE SEPTIEMBRE DE 2026'],
-            'sunday' => ['2026-09-13', 'DOMINGO 13 DE SEPTIEMBRE DE 2026'],
-            'monday' => ['2026-01-05', 'LUNES 05 DE ENERO DE 2026'],
-            'tuesday' => ['2026-03-10', 'MARTES 10 DE MARZO DE 2026'],
-            'thursday' => ['2026-12-31', 'JUEVES 31 DE DICIEMBRE DE 2026'],
-            'friday' => ['2026-10-30', 'VIERNES 30 DE OCTUBRE DE 2026'],
+            'tuesday' => ['2026-12-01', 'Martes 01 de diciembre de 2026'],
+            'wednesday' => ['2026-07-08', 'Miércoles 08 de julio de 2026'],
+            'thursday' => ['2026-12-31', 'Jueves 31 de diciembre de 2026'],
+            'friday' => ['2026-10-30', 'Viernes 30 de octubre de 2026'],
+            'saturday' => ['2026-09-19', 'Sábado 19 de septiembre de 2026'],
+            'sunday' => ['2026-09-13', 'Domingo 13 de septiembre de 2026'],
+            'monday' => ['2026-01-05', 'Lunes 05 de enero de 2026'],
         ];
     }
 
-    #[DataProvider('headings')]
-    public function test_heading_uses_spanish_weekday_and_month_with_accents(string $date, string $expected): void
+    #[DataProvider('longDates')]
+    public function test_long_date_uses_capitalized_weekday_two_digit_day_and_lowercase_month(string $date, string $expected): void
     {
-        $this->assertSame($expected, (new SpanishDateFormatter)->heading(CarbonImmutable::parse($date)));
+        $this->assertSame($expected, (new SpanishDateFormatter)->longDate(CarbonImmutable::parse($date)));
     }
 
-    public function test_heading_covers_every_month_name(): void
+    public function test_long_date_covers_every_month_name(): void
     {
         $formatter = new SpanishDateFormatter;
         $months = [];
 
         foreach (range(1, 12) as $month) {
-            $months[] = explode(' ', $formatter->heading(CarbonImmutable::create(2026, $month, 10)))[3];
+            $months[] = explode(' ', $formatter->longDate(CarbonImmutable::create(2026, $month, 10)))[3];
         }
 
         $this->assertSame([
-            'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
-            'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE',
+            'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+            'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
         ], $months);
     }
 
@@ -79,8 +79,12 @@ class SpanishDateFormatterTest extends TestCase
         CarbonImmutable::setLocale('en');
 
         $this->assertSame(
-            'MIÉRCOLES 08 DE JULIO DE 2026',
-            (new SpanishDateFormatter)->heading(CarbonImmutable::parse('2026-07-08')),
+            'Miércoles 08 de julio de 2026',
+            (new SpanishDateFormatter)->longDate(CarbonImmutable::parse('2026-07-08')),
+        );
+        $this->assertSame(
+            '07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026',
+            (new SpanishDateFormatter)->weekRange(CarbonImmutable::parse('2026-09-07'), CarbonImmutable::parse('2026-09-13')),
         );
     }
 }

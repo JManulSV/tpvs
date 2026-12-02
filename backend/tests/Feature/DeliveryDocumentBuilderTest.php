@@ -35,7 +35,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         $path = $this->build($delivery, $this->image('jpeg'));
         $text = $this->documentText($path);
 
-        $this->assertStringContainsString('MIÉRCOLES 08 DE JULIO DE 2026, GUADALAJARA, JALISCO.', $text);
+        $this->assertStringContainsString('Miércoles 08 de julio de 2026, GUADALAJARA, JALISCO.', $text);
         $this->assertStringContainsString('C. SOL QUEZAL FLORES GÓMEZ', $text);
         $this->assertStringContainsString('la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)', $text);
         $this->assertStringContainsString('uso de la terminal bancaria', $text);

@@ -118,7 +118,7 @@ class DeliveryDocumentBuilder
         ]);
 
         $section->addText(
-            $this->dates->heading($delivery->delivery_date).', GUADALAJARA, JALISCO.',
+            $this->dates->longDate($delivery->delivery_date).', GUADALAJARA, JALISCO.',
             ['bold' => true],
             ['alignment' => Jc::END, 'spaceAfter' => 360],
         );
