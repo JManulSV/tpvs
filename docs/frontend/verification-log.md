@@ -170,4 +170,5 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - **All transfer:** the 11 rows in `0` / `$0.00`, «Total en efectivo» and «IMPORTE DE ENTREGA» at `$0.00`, no change card.
 - **Signatures:** «Nombre y firma» in grey under RECIBE without a name; `JUAN PÉREZ` with one.
 - **Known differences from the reference, by design:** square corners instead of rounded ones, Calibri/Carlito instead of Lato, and slightly different spacing around the section titles.
-- **Checks:** `make test` (512 tests) and Pint on the changed backend files passed after the fix.
+- **SOLICITADO column (step 13, added to the spec after this checkpoint):** the four `.docx` were built and rendered again. All four stay on one Letter page. The split table reads `TIPO | SOLICITADO | COMISIÓN | RETORNO`: in the PDF case `Transferencia | $2,600.00 | $0.00 | $2,600.00` and `Efectivo | $2,636.00 | 0.80% · $21.09 | $2,614.91`; all transfer `Transferencia | $200.00 | $0.00 | $200.00` and `Efectivo | $0.00 | 10.00% · $0.00 | $0.00`. Only RETORNO is bold.
+- **Checks:** `make test` (513 tests) and Pint on the changed backend files passed after both changes.

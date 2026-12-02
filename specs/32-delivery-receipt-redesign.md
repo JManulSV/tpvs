@@ -9,7 +9,7 @@
 
 El recibo de Word (SPEC 12, 28 y 29) sigue el formato heredado de la oficina: texto corrido, tablas con bordes negros y totales como líneas sueltas. El usuario diseñó un formato nuevo (`recibo-entrega.pdf`). Agrega un título, secciones con encabezado, un panel para la imagen y tarjetas de totales. También resalta las denominaciones que sí se entregan.
 
-Los datos del recibo no cambian: la frase con transferencia + importe de entrega, la tabla de reparto, el desglose, el importe de entrega y el cambio del cliente. Este SPEC cambia la presentación. Solo hay una regla visible distinta: el recibo de todo por transferencia vuelve a mostrar el desglose, en ceros.
+Los datos del recibo no cambian: la frase con transferencia + importe de entrega, la tabla de reparto, el desglose, el importe de entrega y el cambio del cliente. Este SPEC cambia la presentación. Hay dos cambios visibles de contenido: el recibo de todo por transferencia vuelve a mostrar el desglose, en ceros, y la tabla de reparto agrega la columna SOLICITADO con un dato que ya se guarda (`requested_cash_amount`).
 
 Ejemplo de referencia del PDF: transferencia `2,600.00` + importe de entrega `2,614.00` = `$5,214.00`. Efectivo neto `2,614.91` (`0.80% · $21.09`). Desglose `$2,700.00` (5 × `$500` + 1 × `$200`). Cambio `$86.00`.
 
@@ -22,7 +22,7 @@ Ejemplo de referencia del PDF: transferencia `2,600.00` + importe de entrega `2,
 - Encabezado nuevo: título «RECIBO DE ENTREGA», subtítulo «Uso de terminal bancaria», fecha «Martes 01 de diciembre de 2026», «Guadalajara, Jalisco» y una línea negra gruesa debajo.
 - Frase inicial con nombre, monto e importe en letra, y semana en negritas, con punto final.
 - Imagen dentro de un panel gris a todo el ancho.
-- Sección «FORMA DE ENTREGA»: título de sección y tabla de reparto con estilo nuevo. El contenido es el mismo que hoy.
+- Sección «FORMA DE ENTREGA»: título de sección y tabla de reparto con estilo nuevo y una columna nueva, SOLICITADO, con la base de cada fila. Las demás columnas no cambian.
 - Sección «DESGLOSE DE EFECTIVO» a dos columnas: a la izquierda la tabla de denominaciones (`$1,000` … `$0.50`, filas con cantidad resaltadas) y a la derecha las tarjetas «Total en efectivo», «IMPORTE DE ENTREGA» y «Cambio que dará el cliente».
 - Recibo de todo por transferencia: la sección «DESGLOSE DE EFECTIVO» aparece en ceros (antes se omitía).
 - Firmas en el pie de página con formato nuevo: línea continua, etiqueta y nombre. Debajo de RECIBE, el nombre capturado o «Nombre y firma» si `received_by_name` está vacío.
@@ -102,9 +102,11 @@ Una tabla de una celda a todo el ancho, con fondo `F2F2F2`, borde `BFBFBF` de `0
 
 - **Título de sección:** tabla de maquetación de dos columnas sin bordes. Izquierda: «FORMA DE ENTREGA» (negritas, mayúsculas, con borde izquierdo de `3` pt `595959` como barra). Derecha: «Mismos que se entregan de la siguiente manera:» (`9.5` pt, gris, alineado a la derecha).
 - **Tabla de reparto** a todo el ancho, sin bordes verticales:
-  - Encabezado `TIPO | COMISIÓN | RETORNO` con fondo `E6E6E6`, en negritas. TIPO va alineado a la izquierda, COMISIÓN y RETORNO a la derecha.
+  - Encabezado `TIPO | SOLICITADO | COMISIÓN | RETORNO` con fondo `E6E6E6`, en negritas. TIPO va alineado a la izquierda; SOLICITADO, COMISIÓN y RETORNO a la derecha.
   - Filas separadas por un borde inferior `BFBFBF`. La columna RETORNO va en negritas.
-  - Contenido sin cambios: `Transferencia | $0.00 | transfer_amount` y `Efectivo | {cash_commission_percentage}% · {cash_commission} | cash_amount`.
+  - Contenido: `Transferencia | transfer_amount | $0.00 | transfer_amount` y `Efectivo | requested_cash_amount | {cash_commission_percentage}% · {cash_commission} | cash_amount`.
+  - SOLICITADO es la base de la fila antes de la comisión extra. En efectivo es `requested_cash_amount`, el «Efectivo solicitado» de la pantalla de entrega (SPEC 28), y se cumple `SOLICITADO − comisión = RETORNO`. En transferencia es `transfer_amount`, igual que su retorno, porque la transferencia no paga comisión extra.
+  - Sin efectivo, la fila Efectivo queda `$0.00 | {porcentaje}% · $0.00 | $0.00`.
 
 ### 5. Desglose de efectivo
 
@@ -161,9 +163,9 @@ concepto del uso de la terminal bancaria, correspondiente a la semana del
 └──────────────────────────────────────────────────────────────────────────────┘
 
 ▌FORMA DE ENTREGA                     Mismos que se entregan de la siguiente manera:
- TIPO                                    COMISIÓN                      RETORNO
- Transferencia                              $0.00                  **$2,600.00**
- Efectivo                         0.80% · $21.09                   **$2,614.91**
+ TIPO                  SOLICITADO            COMISIÓN                RETORNO
+ Transferencia          $2,600.00               $0.00          **$2,600.00**
+ Efectivo               $2,636.00      0.80% · $21.09          **$2,614.91**
 
 ▌DESGLOSE DE EFECTIVO
  DENOMINACIÓN   CANTIDAD        TOTAL        ┌──────────────────────────────┐
@@ -212,7 +214,8 @@ Cada paso deja el recibo generable y actualiza sus asserts en `DeliveryDocumentB
     - nombre de quien recibe capturado.
 
     Compararlos con `DeliveryReceipt.pdf`. Ajustar tamaños, colores y espaciados si hace falta, siempre en una hoja Carta. Registrar el resultado en `docs/frontend/verification-log.md`.
-13. Actualizar `docs/document-generation.md`: contenido, mockup de «Office Format», tabla «Data Mapping», tabla de denominaciones, regla sin efectivo y la tipografía. Actualizar la línea del contenido del Word en `docs/frontend/features/deliveries.md`. Marcar este SPEC como `Implemented` y agregar `32` a la fila 8.13 de `docs/roadmap.md`.
+13. Columna SOLICITADO en la tabla de reparto (agregada al SPEC durante la implementación, después del checkpoint del paso 12). Tests: encabezado `TIPO | SOLICITADO | COMISIÓN | RETORNO`; caso del PDF `Transferencia | $2,600.00 | $0.00 | $2,600.00` y `Efectivo | $2,636.00 | 0.80% · $21.09 | $2,614.91`; todo por transferencia `Efectivo | $0.00 | 10.00% · $0.00 | $0.00`. Solo RETORNO va en negritas. Repetir el render de los cuatro `.docx` en LibreOffice, confirmar que siguen en una hoja y agregar el resultado al registro del paso 12.
+14. Actualizar `docs/document-generation.md`: contenido, mockup de «Office Format», tabla «Data Mapping», tabla de denominaciones, regla sin efectivo y la tipografía. Actualizar la línea del contenido del Word en `docs/frontend/features/deliveries.md`. Marcar este SPEC como `Implemented` y agregar `32` a la fila 8.13 de `docs/roadmap.md`.
 
 ## Acceptance criteria
 
@@ -224,6 +227,7 @@ Cada paso deja el recibo generable y actualiza sus asserts en `DeliveryDocumentB
 - [ ] El monto de la frase sigue siendo transferencia + importe de entrega: `$5,214.00` en el caso del PDF y `$200.00` con todo por transferencia de `200.00`.
 - [ ] La imagen está dentro de una celda con fondo `F2F2F2` y conserva la escala de SPEC 29 (`2000×1000` px → `300×150` pt).
 - [ ] El recibo tiene los títulos `FORMA DE ENTREGA` y `DESGLOSE DE EFECTIVO`. La tabla de reparto conserva las filas y montos de SPEC 28.
+- [ ] La tabla de reparto tiene el encabezado `TIPO | SOLICITADO | COMISIÓN | RETORNO`. En el caso del PDF, la fila Efectivo muestra `$2,636.00 | 0.80% · $21.09 | $2,614.91` y la fila Transferencia `$2,600.00 | $0.00 | $2,600.00`.
 - [ ] La tabla de denominaciones tiene el encabezado `DENOMINACIÓN | CANTIDAD | TOTAL` y las etiquetas `$1,000`, `$500`, `$200`, `$100`, `$50`, `$20`, `$10`, `$5`, `$2`, `$1`, `$0.50`, en ese orden.
 - [ ] Las filas con cantidad `> 0` van en negritas con fondo `E6E6E6`. Las filas en `0` no van en negritas.
 - [ ] Con efectivo y cambio declarado, el recibo muestra `Total en efectivo`, `IMPORTE DE ENTREGA` y `Cambio que dará el cliente` con sus montos. Sin cambio, no aparece la tarjeta de cambio.
@@ -249,6 +253,8 @@ Cada paso deja el recibo generable y actualiza sus asserts en `DeliveryDocumentB
 - **Sí:** el recibo de todo por transferencia muestra «DESGLOSE DE EFECTIVO» en ceros. Decisión del usuario: todas las hojas tienen la misma estructura. Sustituye la decisión de SPEC 28 de omitir el desglose en el Word. La regla del `PUT` (desglose vacío sin efectivo) no cambia.
 - **No:** tarjeta de cambio sin efectivo. Sin efectivo no puede haber cambio.
 - **Sí:** «Total en efectivo» en lugar de «Total» (SPEC 29). Es el texto del PDF.
+- **Sí:** columna SOLICITADO en la tabla de reparto, con la base antes de la comisión extra. Decisión del usuario el 2026-12-02, durante la implementación: deja ver de dónde sale el retorno en efectivo (`2,636.00 − 0.80% · 21.09 = 2,614.91`). El nombre coincide con «Efectivo solicitado» de la pantalla de entrega. No es un dato nuevo: `requested_cash_amount` ya se guarda (SPEC 28).
+- **No:** poner la base dentro de la celda de comisión (`$2,636.00 − 0.80% · $21.09`). Mezcla tres datos en una celda y se aleja más del PDF.
 - **Sí:** denominaciones con formato de dinero (`$1,000`, `$0.50`). Es el formato del PDF y quita la ambigüedad de `0.5`.
 - **Sí:** se elimina `SpanishDateFormatter::heading()`. Su único uso era el encabezado viejo. No conviene dejar código muerto.
 - **Sí:** la caja de la imagen se queda en `300×160 pt`. En el PDF la imagen mide más o menos eso, y SPEC 29 la fijó para caber en una hoja.
