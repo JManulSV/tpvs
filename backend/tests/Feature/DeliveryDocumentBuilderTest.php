@@ -7,6 +7,7 @@ use App\Domain\Documents\MoneyToWordsService;
 use App\Models\Delivery;
 use App\Models\DeliveryCashDenomination;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Concerns\CreatesDeliveries;
 use Tests\TestCase;
@@ -168,8 +169,8 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertLessThan(strpos($afterTable, 'IMPORTE DE ENTREGA'), strpos($afterTable, 'Total en efectivo'));
 
         $signatures = $this->tableRows($path, 'ENTREGA', true);
-        $this->assertSame(['ENTREGA', 'RECIBE'], $signatures[0]);
-        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', 'JUAN PÉREZ'], $signatures[2]);
+        $this->assertSame(['ENTREGA', '', 'RECIBE'], $signatures[0]);
+        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', '', 'JUAN PÉREZ'], $signatures[1]);
     }
 
     public function test_document_uses_the_adjusted_amount_in_numbers_and_words_and_prints_customer_change(): void
@@ -192,11 +193,51 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertLessThan(strpos($text, 'Cambio que dará el cliente'), strpos($text, 'IMPORTE DE ENTREGA'));
     }
 
-    public function test_receiver_name_is_blank_when_not_provided(): void
+    /** @return array<string, array{?string}> */
+    public static function missingReceiverNames(): array
     {
-        $path = $this->build($this->delivery(receivedBy: null), $this->image('jpeg'));
+        return ['null' => [null], 'blank' => ['   ']];
+    }
 
-        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', ''], $this->tableRows($path, 'ENTREGA', true)[2]);
+    #[DataProvider('missingReceiverNames')]
+    public function test_receiver_side_reads_nombre_y_firma_when_no_name_is_provided(?string $receivedBy): void
+    {
+        // The database rejects a blank name; the builder must still cope with one in memory.
+        $delivery = $this->delivery(receivedBy: null);
+        $delivery->received_by_name = $receivedBy;
+
+        $path = $this->build($delivery, $this->image('jpeg'));
+
+        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', '', 'Nombre y firma'], $this->tableRows($path, 'ENTREGA', true)[1]);
+
+        [$xpath, $table] = $this->tableNode($path, 'ENTREGA', true);
+        $this->assertSame('808080', $xpath->evaluate('string(./w:tr[2]/w:tc[3]//w:rPr/w:color/@w:val)', $table));
+    }
+
+    public function test_receiver_side_prints_the_captured_name_in_uppercase(): void
+    {
+        $path = $this->build($this->delivery(receivedBy: 'Juan Perez'), $this->image('jpeg'));
+        $footer = html_entity_decode(strip_tags($this->footerXml($path)), ENT_QUOTES | ENT_XML1);
+
+        $this->assertStringContainsString('JUAN PEREZ', $footer);
+        $this->assertStringNotContainsString('Nombre y firma', $footer);
+    }
+
+    public function test_signatures_sit_under_a_solid_line_instead_of_underscores(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'));
+        [$xpath, $table] = $this->tableNode($path, 'ENTREGA', true);
+
+        foreach ([1, 3] as $column) {
+            $border = "./w:tr[1]/w:tc[{$column}]/w:tcPr/w:tcBorders/w:top";
+            $this->assertSame('6', $xpath->evaluate("string({$border}/@w:sz)", $table));
+            $this->assertSame('000000', $xpath->evaluate("string({$border}/@w:color)", $table));
+            $this->assertSame(1, $xpath->query("./w:tr[1]/w:tc[{$column}]//w:rPr/w:b", $table)->length);
+        }
+
+        $this->assertSame(0, $xpath->query('./w:tr[1]/w:tc[2]/w:tcPr/w:tcBorders', $table)->length);
+        $this->assertStringNotContainsString('____', $this->footerXml($path));
+        $this->assertStringNotContainsString('____', $this->documentXml($path));
     }
 
     public function test_week_range_across_years_shows_both_years(): void
@@ -408,7 +449,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$0.00", $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
-        $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 'ENTREGA', true)[0]);
+        $this->assertSame(['ENTREGA', '', 'RECIBE'], $this->tableRows($path, 'ENTREGA', true)[0]);
     }
 
     private function delivery(

@@ -453,30 +453,45 @@ class DeliveryDocumentBuilder
         $container->addText('', ['size' => 4], ['spaceAfter' => 80]);
     }
 
+    /**
+     * ENTREGA and RECIBE in the footer of every receipt: blank space to sign,
+     * a solid line, the label and the name. Without a receiver name the
+     * RECIBE side reads «Nombre y firma» in grey.
+     */
     private function addSignatures(Section $section, Delivery $delivery): void
     {
         $footer = $section->addFooter();
+        $signatureWidth = 4300;
+        $gap = 1000;
+        $line = ['borderTopSize' => 6, 'borderTopColor' => '000000'];
+        $label = ['bold' => true, 'size' => self::TABLE_FONT_SIZE];
+        $center = ['alignment' => Jc::CENTER];
 
-        $table = $footer->addTable(['alignment' => Jc::CENTER]);
+        // Room to sign by hand above the line.
+        $footer->addText('', ['size' => 4], ['spaceAfter' => 800]);
+
+        $table = $footer->addTable([
+            'alignment' => Jc::CENTER,
+            'width' => 2 * $signatureWidth + $gap,
+            'unit' => TblWidth::TWIP,
+            'layout' => TableStyle::LAYOUT_FIXED,
+            'cellMarginTop' => 60,
+        ]);
 
         $table->addRow();
-        $table->addCell(4500)->addText('ENTREGA', ['bold' => true], ['alignment' => Jc::CENTER]);
-        $table->addCell(4500)->addText('RECIBE', ['bold' => true], ['alignment' => Jc::CENTER]);
+        $table->addCell($signatureWidth, $line)->addText('ENTREGA', $label, $center);
+        $table->addCell($gap);
+        $table->addCell($signatureWidth, $line)->addText('RECIBE', $label, $center);
 
-        $table->addRow(900);
-        $table->addCell(4500, ['valign' => 'bottom'])->addText('____________________', [], ['alignment' => Jc::CENTER]);
-        $table->addCell(4500, ['valign' => 'bottom'])->addText('____________________', [], ['alignment' => Jc::CENTER]);
+        $receivedBy = trim((string) $delivery->received_by_name);
 
         $table->addRow();
-        $table->addCell(4500)->addText(
-            mb_strtoupper($delivery->delivered_by_name),
-            ['size' => 10],
-            ['alignment' => Jc::CENTER],
-        );
-        $table->addCell(4500)->addText(
-            mb_strtoupper((string) $delivery->received_by_name),
-            ['size' => 10],
-            ['alignment' => Jc::CENTER],
+        $table->addCell($signatureWidth)->addText(mb_strtoupper($delivery->delivered_by_name), ['size' => 10], $center);
+        $table->addCell($gap);
+        $table->addCell($signatureWidth)->addText(
+            $receivedBy === '' ? 'Nombre y firma' : mb_strtoupper($receivedBy),
+            $receivedBy === '' ? ['size' => 10, 'color' => self::COLOR_SECONDARY] : ['size' => 10],
+            $center,
         );
     }
 
