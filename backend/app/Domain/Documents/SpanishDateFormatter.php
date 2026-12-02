@@ -7,18 +7,18 @@ use Carbon\CarbonInterface;
 class SpanishDateFormatter
 {
     private const WEEKDAYS = [
-        0 => 'DOMINGO', 1 => 'LUNES', 2 => 'MARTES', 3 => 'MIÉRCOLES', 4 => 'JUEVES', 5 => 'VIERNES', 6 => 'SÁBADO',
+        0 => 'Domingo', 1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado',
     ];
 
     private const MONTHS = [
-        1 => 'ENERO', 2 => 'FEBRERO', 3 => 'MARZO', 4 => 'ABRIL', 5 => 'MAYO', 6 => 'JUNIO',
-        7 => 'JULIO', 8 => 'AGOSTO', 9 => 'SEPTIEMBRE', 10 => 'OCTUBRE', 11 => 'NOVIEMBRE', 12 => 'DICIEMBRE',
+        1 => 'enero', 2 => 'febrero', 3 => 'marzo', 4 => 'abril', 5 => 'mayo', 6 => 'junio',
+        7 => 'julio', 8 => 'agosto', 9 => 'septiembre', 10 => 'octubre', 11 => 'noviembre', 12 => 'diciembre',
     ];
 
-    /** Example: "MIÉRCOLES 08 DE JULIO DE 2026". */
-    public function heading(CarbonInterface $date): string
+    /** Example: "Martes 01 de diciembre de 2026". */
+    public function longDate(CarbonInterface $date): string
     {
-        return self::WEEKDAYS[$date->dayOfWeek].' '.$this->longDate($date);
+        return self::WEEKDAYS[$date->dayOfWeek].' '.$date->format('d').' de '.self::MONTHS[$date->month].' de '.$date->year;
     }
 
     /**
@@ -29,18 +29,18 @@ class SpanishDateFormatter
     {
         $startText = $start->year === $end->year
             ? $this->dayAndMonth($start)
-            : $this->longDate($start);
+            : $this->dayMonthYear($start);
 
-        return $startText.' AL '.$this->longDate($end);
+        return $startText.' AL '.$this->dayMonthYear($end);
     }
 
-    private function longDate(CarbonInterface $date): string
+    private function dayMonthYear(CarbonInterface $date): string
     {
         return $this->dayAndMonth($date).' DE '.$date->year;
     }
 
     private function dayAndMonth(CarbonInterface $date): string
     {
-        return $date->format('d').' DE '.self::MONTHS[$date->month];
+        return $date->format('d').' DE '.mb_strtoupper(self::MONTHS[$date->month]);
     }
 }

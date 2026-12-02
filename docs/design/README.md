@@ -23,6 +23,12 @@
 
 ² SPEC 28 («Forma de retorno») differs from the templates in three points: a new delivery starts with an extra commission of `0.80`% instead of `1`%; the cash segment of the proportion bar uses `chart-1` instead of `primary`, because in dark mode `primary` and `brand-sky` are the same color; and on mobile the Word button reads «Exportar».
 
+## Documentos
+
+| Documento | Plantilla | SPEC |
+| --- | --- | --- |
+| Recibo de entrega (Word) | `DeliveryReceipt.pdf` | 32 |
+
 `/login` (SPEC 17) has no template here; its design is described in the SPEC.
 
 When you add a template, add its row here.

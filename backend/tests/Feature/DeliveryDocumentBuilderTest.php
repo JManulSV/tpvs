@@ -7,6 +7,7 @@ use App\Domain\Documents\MoneyToWordsService;
 use App\Models\Delivery;
 use App\Models\DeliveryCashDenomination;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Concerns\CreatesDeliveries;
 use Tests\TestCase;
@@ -35,17 +36,102 @@ class DeliveryDocumentBuilderTest extends TestCase
         $path = $this->build($delivery, $this->image('jpeg'));
         $text = $this->documentText($path);
 
-        $this->assertStringContainsString('MIÉRCOLES 08 DE JULIO DE 2026, GUADALAJARA, JALISCO.', $text);
+        $this->assertStringContainsString('RECIBO DE ENTREGA', $text);
+        $this->assertStringContainsString('Uso de terminal bancaria', $text);
+        $this->assertStringContainsString('Miércoles 08 de julio de 2026', $text);
+        $this->assertStringContainsString('Guadalajara, Jalisco', $text);
+        $this->assertStringNotContainsString('GUADALAJARA, JALISCO.', $text);
         $this->assertStringContainsString('C. SOL QUEZAL FLORES GÓMEZ', $text);
         $this->assertStringContainsString('la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)', $text);
         $this->assertStringContainsString('uso de la terminal bancaria', $text);
         $this->assertStringContainsString('07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026', $text);
         $this->assertStringContainsString('Mismos que se entregan de la siguiente manera:', $text);
-        $this->assertStringContainsString('Total: $920.00', $text);
+        $this->assertStringContainsString("Total en efectivo\n\$920.00", $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
-        $this->assertStringContainsString('Importe de entrega: $920.00', $text);
-        $this->assertStringNotContainsString('ENTREGA', $text);
-        $this->assertStringNotContainsString('RECIBE', $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$920.00", $text);
+        $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
+        $this->assertStringNotContainsString('Total: $', $text);
+        $this->assertStringNotContainsString('Importe de entrega: $', $text);
+        $this->assertStringNotContainsString('DENOMINACION', $text);
+        // «RECIBO DE ENTREGA» is the title; the signature labels stand alone and live in the footer.
+        $this->assertDoesNotMatchRegularExpression('/^(ENTREGA|RECIBE)$/m', $text);
+    }
+
+    public function test_the_statement_bolds_name_amount_and_week_and_ends_with_a_period(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'));
+
+        $this->assertSame([
+            'C. SOL QUEZAL FLORES GÓMEZ',
+            '$920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)',
+            '07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026',
+        ], $this->boldRunsOfParagraph($path, 'Mediante la presente'));
+        $this->assertMatchesRegularExpression(
+            '/^Mediante la presente hago constar que recibí por parte del C\. .+ DE 2026\.$/m',
+            $this->documentText($path),
+        );
+    }
+
+    public function test_body_and_footer_end_with_a_paragraph_so_word_adds_no_blank_page(): void
+    {
+        $cases = [
+            [$this->delivery(), '920.00'],
+            [$this->splitDelivery('0.00', '10.00', '0.00', '0.00', []), '0.00'],
+        ];
+
+        foreach ($cases as [$delivery, $documentAmount]) {
+            $path = $this->build($delivery, $this->image('jpeg'), $documentAmount);
+
+            foreach (['//w:body' => $this->documentXml($path), '/w:ftr' => $this->footerXml($path)] as $container => $xml) {
+                $dom = new \DOMDocument;
+                $dom->loadXML($xml);
+                $xpath = new \DOMXPath($dom);
+                $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+                $last = $xpath->query($container.'/*[not(self::w:sectPr)][last()]')->item(0);
+                $this->assertSame('p', $last->localName, "{$container} must end with a paragraph, not a table.");
+                $this->assertSame('', trim($last->textContent));
+                $this->assertSame('2', $xpath->evaluate('string(.//w:sz/@w:val)', $last), 'The closing paragraph is 1 pt.');
+            }
+        }
+    }
+
+    public function test_cards_are_narrower_than_their_column_so_borders_stay_inside_the_margin(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'), '900.50', true);
+
+        $dom = new \DOMDocument;
+        $dom->loadXML($this->documentXml($path));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+        foreach (['Total en efectivo', 'IMPORTE DE ENTREGA', 'Cambio que dará el cliente'] as $label) {
+            $card = $xpath->query('//w:tbl[w:tr[1]/w:tc[1]/w:p[1][normalize-space(.)="'.$label.'"]]')->item(0);
+            $this->assertNotNull($card, "Card «{$label}» not found.");
+            $column = $xpath->query('ancestor::w:tc[1]', $card)->item(0);
+
+            $cardWidth = (int) $xpath->evaluate('string(./w:tblPr/w:tblW/@w:w)', $card);
+            $columnWidth = (int) $xpath->evaluate('string(./w:tcPr/w:tcW/@w:w)', $column);
+            $this->assertLessThanOrEqual($columnWidth - 180, $cardWidth, "Card «{$label}» must leave room on the right.");
+        }
+    }
+
+    public function test_calibri_is_the_default_font(): void
+    {
+        $styles = $this->zipEntry($this->build($this->delivery(), $this->image('jpeg')), 'word/styles.xml');
+
+        $this->assertStringContainsString('w:ascii="Calibri"', $styles);
+        $this->assertStringNotContainsString('Arial', $styles);
+    }
+
+    public function test_the_header_date_uses_the_long_spanish_format(): void
+    {
+        $delivery = $this->delivery();
+        $delivery->forceFill(['delivery_date' => '2026-12-01'])->save();
+
+        $text = $this->documentText($this->build($delivery->fresh(), $this->image('jpeg')));
+
+        $this->assertStringContainsString('Martes 01 de diciembre de 2026', $text);
     }
 
     public function test_signatures_are_in_the_footer_and_not_in_the_body_with_and_without_cash(): void
@@ -60,34 +146,58 @@ class DeliveryDocumentBuilderTest extends TestCase
             $this->assertStringContainsString('ENTREGA', $footer);
             $this->assertStringContainsString('RECIBE', $footer);
             $this->assertStringContainsString('SOL QUEZAL FLORES GÓMEZ', $footer);
-            $this->assertStringNotContainsString('ENTREGA', $body);
-            $this->assertStringNotContainsString('RECIBE', $body);
+            $this->assertDoesNotMatchRegularExpression('/^(ENTREGA|RECIBE)$/m', $body);
         }
     }
 
     public function test_the_denomination_table_lists_all_eleven_rows_with_quantities_and_totals(): void
     {
         $path = $this->build($this->delivery(), $this->image('png'));
-        $rows = $this->tableRows($path, 1);
+        $rows = $this->tableRows($path, 'DENOMINACIÓN');
 
         $this->assertCount(12, $rows);
-        $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $rows[0]);
+        $this->assertSame(['DENOMINACIÓN', 'CANTIDAD', 'TOTAL'], $rows[0]);
         $this->assertSame(
             [
-                ['1000', '0', '$0.00'],
-                ['500', '1', '$500.00'],
-                ['200', '2', '$400.00'],
-                ['100', '0', '$0.00'],
-                ['50', '0', '$0.00'],
-                ['20', '0', '$0.00'],
-                ['10', '2', '$20.00'],
-                ['5', '0', '$0.00'],
-                ['2', '0', '$0.00'],
-                ['1', '0', '$0.00'],
-                ['0.5', '0', '$0.00'],
+                ['$1,000', '0', '$0.00'],
+                ['$500', '1', '$500.00'],
+                ['$200', '2', '$400.00'],
+                ['$100', '0', '$0.00'],
+                ['$50', '0', '$0.00'],
+                ['$20', '0', '$0.00'],
+                ['$10', '2', '$20.00'],
+                ['$5', '0', '$0.00'],
+                ['$2', '0', '$0.00'],
+                ['$1', '0', '$0.00'],
+                ['$0.50', '0', '$0.00'],
             ],
             array_slice($rows, 1),
         );
+    }
+
+    public function test_denomination_rows_with_a_quantity_are_highlighted_and_zero_rows_are_grey(): void
+    {
+        [$xpath, $table] = $this->tableNode($this->build($this->delivery(), $this->image('png')), 'DENOMINACIÓN');
+
+        foreach ($xpath->query('./w:tr[1]/w:tc', $table) as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+
+        $row = fn (string $label): \DOMElement => $xpath->query('./w:tr[w:tc[1][normalize-space(.)="'.$label.'"]]', $table)->item(0);
+
+        foreach ($xpath->query('./w:tc', $row('$500')) as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+
+        foreach ($xpath->query('./w:tc', $row('$1,000')) as $cell) {
+            $this->assertSame('', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cell)->length);
+            $this->assertSame('808080', $xpath->evaluate('string(.//w:rPr/w:color/@w:val)', $cell));
+        }
+
+        $this->assertSame(0, $xpath->query('.//w:tcBorders/w:left|.//w:tcBorders/w:right', $table)->length);
     }
 
     public function test_cash_and_document_totals_are_labelled_below_the_table_and_signatures_carry_names(): void
@@ -95,13 +205,16 @@ class DeliveryDocumentBuilderTest extends TestCase
         $path = $this->build($this->delivery(), $this->image('jpeg'));
         $text = $this->documentText($path);
 
-        $belowTable = substr($text, strpos($text, 'DENOMINACION'));
-        $this->assertStringContainsString('Total: $920.00', $belowTable);
-        $this->assertStringContainsString('Importe de entrega: $920.00', $belowTable);
+        $afterTable = substr($text, strpos($text, 'DENOMINACIÓN'));
+        $this->assertMatchesRegularExpression('/^DESGLOSE DE EFECTIVO$/m', $text);
+        $this->assertLessThan(strpos($text, 'DENOMINACIÓN'), strpos($text, 'DESGLOSE DE EFECTIVO'));
+        $this->assertStringContainsString("Total en efectivo\n\$920.00", $afterTable);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$920.00", $afterTable);
+        $this->assertLessThan(strpos($afterTable, 'IMPORTE DE ENTREGA'), strpos($afterTable, 'Total en efectivo'));
 
-        $signatures = $this->tableRows($path, 0, true);
-        $this->assertSame(['ENTREGA', 'RECIBE'], $signatures[0]);
-        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', 'JUAN PÉREZ'], $signatures[2]);
+        $signatures = $this->tableRows($path, 'ENTREGA', true);
+        $this->assertSame(['ENTREGA', '', 'RECIBE'], $signatures[0]);
+        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', '', 'JUAN PÉREZ'], $signatures[1]);
     }
 
     public function test_document_uses_the_adjusted_amount_in_numbers_and_words_and_prints_customer_change(): void
@@ -118,16 +231,57 @@ class DeliveryDocumentBuilderTest extends TestCase
             'la cantidad de $900.50 (NOVECIENTOS PESOS 50/100 M.N.)',
             $text,
         );
-        $this->assertStringContainsString('Total: $920.00', $text);
-        $this->assertStringContainsString('Importe de entrega: $900.50', $text);
-        $this->assertStringContainsString('Cambio que dará el cliente: $19.50', $text);
+        $this->assertStringContainsString("Total en efectivo\n\$920.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$900.50", $text);
+        $this->assertStringContainsString("Cambio que dará el cliente\n\$19.50", $text);
+        $this->assertLessThan(strpos($text, 'Cambio que dará el cliente'), strpos($text, 'IMPORTE DE ENTREGA'));
     }
 
-    public function test_receiver_name_is_blank_when_not_provided(): void
+    /** @return array<string, array{?string}> */
+    public static function missingReceiverNames(): array
     {
-        $path = $this->build($this->delivery(receivedBy: null), $this->image('jpeg'));
+        return ['null' => [null], 'blank' => ['   ']];
+    }
 
-        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', ''], $this->tableRows($path, 0, true)[2]);
+    #[DataProvider('missingReceiverNames')]
+    public function test_receiver_side_reads_nombre_y_firma_when_no_name_is_provided(?string $receivedBy): void
+    {
+        // The database rejects a blank name; the builder must still cope with one in memory.
+        $delivery = $this->delivery(receivedBy: null);
+        $delivery->received_by_name = $receivedBy;
+
+        $path = $this->build($delivery, $this->image('jpeg'));
+
+        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', '', 'Nombre y firma'], $this->tableRows($path, 'ENTREGA', true)[1]);
+
+        [$xpath, $table] = $this->tableNode($path, 'ENTREGA', true);
+        $this->assertSame('808080', $xpath->evaluate('string(./w:tr[2]/w:tc[3]//w:rPr/w:color/@w:val)', $table));
+    }
+
+    public function test_receiver_side_prints_the_captured_name_in_uppercase(): void
+    {
+        $path = $this->build($this->delivery(receivedBy: 'Juan Perez'), $this->image('jpeg'));
+        $footer = html_entity_decode(strip_tags($this->footerXml($path)), ENT_QUOTES | ENT_XML1);
+
+        $this->assertStringContainsString('JUAN PEREZ', $footer);
+        $this->assertStringNotContainsString('Nombre y firma', $footer);
+    }
+
+    public function test_signatures_sit_under_a_solid_line_instead_of_underscores(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'));
+        [$xpath, $table] = $this->tableNode($path, 'ENTREGA', true);
+
+        foreach ([1, 3] as $column) {
+            $border = "./w:tr[1]/w:tc[{$column}]/w:tcPr/w:tcBorders/w:top";
+            $this->assertSame('6', $xpath->evaluate("string({$border}/@w:sz)", $table));
+            $this->assertSame('000000', $xpath->evaluate("string({$border}/@w:color)", $table));
+            $this->assertSame(1, $xpath->query("./w:tr[1]/w:tc[{$column}]//w:rPr/w:b", $table)->length);
+        }
+
+        $this->assertSame(0, $xpath->query('./w:tr[1]/w:tc[2]/w:tcPr/w:tcBorders', $table)->length);
+        $this->assertStringNotContainsString('____', $this->footerXml($path));
+        $this->assertStringNotContainsString('____', $this->documentXml($path));
     }
 
     public function test_week_range_across_years_shows_both_years(): void
@@ -192,6 +346,27 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertLessThanOrEqual(160, $height);
     }
 
+    public function test_the_image_sits_in_a_grey_panel_and_keeps_the_spec_29_scale(): void
+    {
+        $dom = new \DOMDocument;
+        $dom->loadXML($this->documentXml($this->build($this->delivery(), $this->image('png', 2000, 1000))));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $xpath->registerNamespace('v', 'urn:schemas-microsoft-com:vml');
+
+        $shapes = $xpath->query('//v:shape');
+        $this->assertCount(1, $shapes);
+
+        $cell = $xpath->query('ancestor::w:tc[1]', $shapes->item(0))->item(0);
+        $this->assertNotNull($cell, 'The image must be inside a table cell.');
+        $this->assertSame('F2F2F2', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+        $this->assertStringContainsString('width:300pt; height:150pt', $shapes->item(0)->getAttribute('style'));
+
+        $table = $xpath->query('ancestor::w:tbl[1]', $cell)->item(0);
+        $this->assertSame('BFBFBF', $xpath->evaluate('string(./w:tblPr/w:tblBorders/w:top/@w:color)', $table));
+        $this->assertSame('4', $xpath->evaluate('string(./w:tblPr/w:tblBorders/w:top/@w:sz)', $table));
+    }
+
     public function test_an_unreadable_image_fails_and_leaves_no_temporary_documents(): void
     {
         $before = glob(sys_get_temp_dir().'/tpvs-delivery-*') ?: [];
@@ -222,13 +397,81 @@ class DeliveryDocumentBuilderTest extends TestCase
     public function test_the_return_split_table_comes_first_and_shows_only_the_extra_commission(): void
     {
         // Pre-SPEC 28 delivery: all cash, no extra commission.
-        $rows = $this->tableRows($this->build($this->delivery(), $this->image('jpeg')), 0);
+        $rows = $this->tableRows($this->build($this->delivery(), $this->image('jpeg')), 'TIPO');
 
         $this->assertSame([
-            ['TIPO', 'COMISIÓN', 'RETORNO'],
-            ['Transferencia', '$0.00', '$0.00'],
-            ['Efectivo', '0.00% · $0.00', '$920.00'],
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$0.00', '$0.00', '$0.00'],
+            ['Efectivo', '$920.00', '0.00% · $0.00', '$920.00'],
+            ['TOTAL', '$920.00', '$0.00', '$920.00'],
         ], $rows);
+    }
+
+    public function test_the_return_split_section_has_a_titled_header_and_the_new_table_style(): void
+    {
+        $path = $this->build($this->delivery(), $this->image('jpeg'));
+        $text = $this->documentText($path);
+
+        $this->assertMatchesRegularExpression('/^FORMA DE ENTREGA$/m', $text);
+        $this->assertMatchesRegularExpression('/^Mismos que se entregan de la siguiente manera:$/m', $text);
+        $this->assertLessThan(strpos($text, 'TIPO'), strpos($text, 'FORMA DE ENTREGA'));
+
+        [$xpath, $table] = $this->tableNode($path, 'TIPO');
+        $w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+        $this->assertSame(0, $xpath->query('./w:tblPr/w:tblBorders/*[not(@w:val="none" or @w:val="nil")]', $table)->length);
+        $this->assertSame(0, $xpath->query('.//w:tcBorders/w:left|.//w:tcBorders/w:right', $table)->length);
+
+        foreach ($xpath->query('./w:tr[1]/w:tc', $table) as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+
+        foreach ($xpath->query('./w:tr[position() > 1 and position() < last()]', $table) as $row) {
+            $cells = $row->getElementsByTagNameNS($w, 'tc');
+            $this->assertSame('BFBFBF', $xpath->evaluate('string(./w:tcPr/w:tcBorders/w:bottom/@w:color)', $cells->item(0)));
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(0))->length);
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(1))->length, 'SOLICITADO is not bold.');
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cells->item(2))->length, 'COMISIÓN is not bold.');
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cells->item(3))->length, 'RETORNO is bold.');
+        }
+
+        $totalCells = $xpath->query('./w:tr[last()]/w:tc', $table);
+        $this->assertSame('TOTAL', trim($totalCells->item(0)->textContent));
+        foreach ($totalCells as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+    }
+
+    public function test_the_split_table_shows_the_requested_cash_as_the_base_in_the_pdf_case(): void
+    {
+        // DeliveryReceipt.pdf: 5236.00 return, 2636.00 requested at 0.80% → 2600.00 transfer, 21.09 commission, 2614.91 cash.
+        $delivery = $this->createDelivery(
+            ['year' => 2026, 'week_start_date' => '2026-11-16', 'week_end_date' => '2026-11-22', 'commission' => '0.00', 'return_amount' => '5236.00'],
+            [
+                'delivery_date' => '2026-12-01',
+                'delivered_by_name' => 'Test Editor',
+                'received_by_name' => null,
+                'prepared_return_amount' => '5236.00',
+                'requested_cash_amount' => '2636.00',
+                'cash_commission_percentage' => '0.80',
+                'cash_commission' => '21.09',
+                'cash_amount' => '2614.91',
+            ],
+            [['500.00', 5], ['200.00', 1]],
+        );
+
+        $path = $this->build($delivery, $this->image('jpeg'), '2614.00', true);
+
+        $this->assertSame([
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$2,600.00', '$0.00', '$2,600.00'],
+            ['Efectivo', '$2,636.00', '0.80% · $21.09', '$2,614.91'],
+            // Sum of the column, not the rounded amount in the statement (SPEC 32).
+            ['TOTAL', '$5,236.00', '$21.09', '$5,214.91'],
+        ], $this->tableRows($path, 'TIPO'));
+        $this->assertStringContainsString('la cantidad de $5,214.00', $this->documentText($path));
     }
 
     public function test_mixed_split_prints_transfer_plus_document_amount_and_both_tables(): void
@@ -244,17 +487,18 @@ class DeliveryDocumentBuilderTest extends TestCase
             $text,
         );
         $this->assertSame([
-            ['TIPO', 'COMISIÓN', 'RETORNO'],
-            ['Transferencia', '$0.00', '$100.00'],
-            ['Efectivo', '10.00% · $10.00', '$90.00'],
-        ], $this->tableRows($path, 0));
-        $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 1)[0]);
-        $this->assertLessThan(strpos($text, 'DENOMINACION'), strpos($text, 'TIPO'));
-        $this->assertStringContainsString('Total: $90.00', $text);
-        $this->assertStringContainsString('Importe de entrega: $90.00', $text);
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$100.00', '$0.00', '$100.00'],
+            ['Efectivo', '$100.00', '10.00% · $10.00', '$90.00'],
+            ['TOTAL', '$200.00', '$10.00', '$190.00'],
+        ], $this->tableRows($path, 'TIPO'));
+        $this->assertSame(['DENOMINACIÓN', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 'DENOMINACIÓN')[0]);
+        $this->assertLessThan(strpos($text, 'DENOMINACIÓN'), strpos($text, 'TIPO'));
+        $this->assertStringContainsString("Total en efectivo\n\$90.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$90.00", $text);
     }
 
-    public function test_all_transfer_omits_the_cash_block(): void
+    public function test_all_transfer_prints_the_cash_section_in_zeros(): void
     {
         $delivery = $this->splitDelivery('0.00', '10.00', '0.00', '0.00', []);
 
@@ -266,16 +510,32 @@ class DeliveryDocumentBuilderTest extends TestCase
             $text,
         );
         $this->assertSame([
-            ['TIPO', 'COMISIÓN', 'RETORNO'],
-            ['Transferencia', '$0.00', '$200.00'],
-            ['Efectivo', '10.00% · $0.00', '$0.00'],
-        ], $this->tableRows($path, 0));
-        $this->assertStringNotContainsString('DENOMINACION', $text);
-        $this->assertStringNotContainsString('Efectivo bruto', $text);
-        $this->assertStringNotContainsString('Total:', $text);
-        $this->assertStringNotContainsString('Importe de entrega', $text);
+            ['TIPO', 'SOLICITADO', 'COMISIÓN', 'RETORNO'],
+            ['Transferencia', '$200.00', '$0.00', '$200.00'],
+            ['Efectivo', '$0.00', '10.00% · $0.00', '$0.00'],
+            ['TOTAL', '$200.00', '$0.00', '$200.00'],
+        ], $this->tableRows($path, 'TIPO'));
+        $this->assertMatchesRegularExpression('/^DESGLOSE DE EFECTIVO$/m', $text);
+
+        $rows = $this->tableRows($path, 'DENOMINACIÓN');
+        $this->assertCount(12, $rows);
+        $this->assertSame(
+            ['$1,000', '$500', '$200', '$100', '$50', '$20', '$10', '$5', '$2', '$1', '$0.50'],
+            array_column(array_slice($rows, 1), 0),
+        );
+        foreach (array_slice($rows, 1) as $row) {
+            $this->assertSame(['0', '$0.00'], array_slice($row, 1));
+        }
+
+        [$xpath, $table] = $this->tableNode($path, 'DENOMINACIÓN');
+        $this->assertSame(0, $xpath->query('./w:tr[position() > 1]//w:rPr/w:b', $table)->length);
+        $this->assertSame(0, $xpath->query('./w:tr[position() > 1]//w:shd', $table)->length);
+
+        $this->assertStringContainsString("Total en efectivo\n\$0.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$0.00", $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
-        $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 0, true)[0]);
+        $this->assertStringNotContainsString('Efectivo bruto', $text);
+        $this->assertSame(['ENTREGA', '', 'RECIBE'], $this->tableRows($path, 'ENTREGA', true)[0]);
     }
 
     private function delivery(
@@ -367,10 +627,43 @@ class DeliveryDocumentBuilderTest extends TestCase
 
     private function documentXml(string $path): string
     {
+        return $this->zipEntry($path, 'word/document.xml');
+    }
+
+    /**
+     * Texts of the bold runs in the body paragraph that starts with $startsWith.
+     *
+     * @return list<string>
+     */
+    private function boldRunsOfParagraph(string $path, string $startsWith): array
+    {
+        $dom = new \DOMDocument;
+        $dom->loadXML($this->documentXml($path));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+        $paragraphs = array_values(array_filter(
+            iterator_to_array($xpath->query('//w:body//w:p')),
+            fn (\DOMNode $paragraph): bool => str_starts_with($paragraph->textContent, $startsWith),
+        ));
+        $this->assertCount(1, $paragraphs, "Expected exactly one paragraph starting with \"{$startsWith}\".");
+
+        $bold = [];
+        foreach ($xpath->query('./w:r[w:rPr/w:b[not(@w:val="0")]]', $paragraphs[0]) as $run) {
+            $bold[] = $run->textContent;
+        }
+
+        return $bold;
+    }
+
+    private function zipEntry(string $path, string $name): string
+    {
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($path) === true, 'The result must be a valid zip/docx file.');
-        $xml = $zip->getFromName('word/document.xml');
+        $xml = $zip->getFromName($name);
         $zip->close();
+
+        $this->assertIsString($xml, "The document must contain {$name}.");
 
         return $xml;
     }
@@ -402,15 +695,19 @@ class DeliveryDocumentBuilderTest extends TestCase
         return $xml;
     }
 
-    private function tableRows(string $path, int $tableIndex, bool $inFooter = false): array
+    /**
+     * Rows of the table whose first cell reads $firstCell. Tables are found by
+     * that text, not by position, because layout tables shift the indexes.
+     * Only the table's own rows and cells are returned, never nested ones.
+     *
+     * @return list<list<string>>
+     */
+    private function tableRows(string $path, string $firstCell, bool $inFooter = false): array
     {
-        $dom = new \DOMDocument;
-        $dom->loadXML($inFooter ? $this->footerXml($path) : $this->documentXml($path));
-        $xpath = new \DOMXPath($dom);
-        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        [$xpath, $table] = $this->tableNode($path, $firstCell, $inFooter);
 
         $rows = [];
-        foreach ($xpath->query('//w:tbl')->item($tableIndex)->getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'tr') as $row) {
+        foreach ($xpath->query('./w:tr', $table) as $row) {
             $cells = [];
             foreach ($xpath->query('./w:tc', $row) as $cell) {
                 $cells[] = $cell->textContent;
@@ -419,6 +716,32 @@ class DeliveryDocumentBuilderTest extends TestCase
         }
 
         return $rows;
+    }
+
+    /**
+     * The only table whose first cell reads $firstCell, with an XPath bound to
+     * the `w` namespace.
+     *
+     * @return array{0: \DOMXPath, 1: \DOMElement}
+     */
+    private function tableNode(string $path, string $firstCell, bool $inFooter = false): array
+    {
+        $dom = new \DOMDocument;
+        $dom->loadXML($inFooter ? $this->footerXml($path) : $this->documentXml($path));
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+        $matches = [];
+        foreach ($xpath->query('//w:tbl') as $table) {
+            $cell = $xpath->query('./w:tr[1]/w:tc[1]', $table)->item(0);
+            if ($cell !== null && trim($cell->textContent) === $firstCell) {
+                $matches[] = $table;
+            }
+        }
+
+        $this->assertCount(1, $matches, "Expected exactly one table whose first cell is \"{$firstCell}\".");
+
+        return [$xpath, $matches[0]];
     }
 
     /** @return list<string> */

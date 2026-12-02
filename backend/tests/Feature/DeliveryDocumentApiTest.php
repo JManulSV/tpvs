@@ -57,7 +57,9 @@ class DeliveryDocumentApiTest extends TestCase
 
         $text = $this->documentText($response->streamedContent());
         $this->assertStringContainsString('NOVECIENTOS VEINTE PESOS 00/100 M.N.', $text);
-        $this->assertStringContainsString('GUADALAJARA, JALISCO.', $text);
+        $this->assertStringContainsString('RECIBO DE ENTREGA', $text);
+        $this->assertStringContainsString('Guadalajara, Jalisco', $text);
+        $this->assertStringNotContainsString('GUADALAJARA, JALISCO.', $text);
     }
 
     public function test_jpeg_png_and_webp_images_all_generate_a_document_with_one_embedded_picture(): void
@@ -332,9 +334,9 @@ class DeliveryDocumentApiTest extends TestCase
         $response->assertOk();
         $text = $this->documentText($response->streamedContent());
         $this->assertStringContainsString('la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)', $text);
-        $this->assertStringContainsString('Cambio que dará el cliente: $30.00', $text);
-        $this->assertStringContainsString('Importe de entrega: $920.00', $text);
-        $this->assertStringContainsString('Total: $950.00', $text);
+        $this->assertStringContainsString("Cambio que dará el cliente\n\$30.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$920.00", $text);
+        $this->assertStringContainsString("Total en efectivo\n\$950.00", $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
 
         $this->assertSame(1, HistoryEvent::query()->where('action', HistoryAction::DOCUMENT_GENERATED)->count());
