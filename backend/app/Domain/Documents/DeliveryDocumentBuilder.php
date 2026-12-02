@@ -152,17 +152,16 @@ class DeliveryDocumentBuilder
         $this->addSectionTitle($section, 'FORMA DE ENTREGA', 'Mismos que se entregan de la siguiente manera:');
         $this->addReturnSplitTable($section, $delivery, $split);
 
-        // Without cash to deliver there is no breakdown, gross cash, document amount or change to print.
-        if ($split->hasCash()) {
-            $this->addSectionTitle($section, 'DESGLOSE DE EFECTIVO');
-            $this->addCashSection(
-                $section,
-                $denominations->all(),
-                $cashTotal,
-                $documentReturnAmount,
-                $reconciliation['change_amount'],
-            );
-        }
+        // Always printed, so every receipt has the same structure (SPEC 32). Without cash
+        // the breakdown is empty by rule: every row, both cards are $0.00 and no change is possible.
+        $this->addSectionTitle($section, 'DESGLOSE DE EFECTIVO');
+        $this->addCashSection(
+            $section,
+            $denominations->all(),
+            $cashTotal,
+            $documentReturnAmount,
+            $reconciliation['change_amount'],
+        );
 
         $this->addSignatures($section, $delivery);
 

@@ -372,7 +372,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$90.00", $text);
     }
 
-    public function test_all_transfer_omits_the_cash_block(): void
+    public function test_all_transfer_prints_the_cash_section_in_zeros(): void
     {
         $delivery = $this->splitDelivery('0.00', '10.00', '0.00', '0.00', []);
 
@@ -388,11 +388,26 @@ class DeliveryDocumentBuilderTest extends TestCase
             ['Transferencia', '$0.00', '$200.00'],
             ['Efectivo', '10.00% · $0.00', '$0.00'],
         ], $this->tableRows($path, 'TIPO'));
-        $this->assertStringNotContainsString('DENOMINACION', $text);
-        $this->assertStringNotContainsString('Efectivo bruto', $text);
-        $this->assertStringNotContainsString('Total:', $text);
-        $this->assertStringNotContainsString('Importe de entrega', $text);
+        $this->assertMatchesRegularExpression('/^DESGLOSE DE EFECTIVO$/m', $text);
+
+        $rows = $this->tableRows($path, 'DENOMINACIÓN');
+        $this->assertCount(12, $rows);
+        $this->assertSame(
+            ['$1,000', '$500', '$200', '$100', '$50', '$20', '$10', '$5', '$2', '$1', '$0.50'],
+            array_column(array_slice($rows, 1), 0),
+        );
+        foreach (array_slice($rows, 1) as $row) {
+            $this->assertSame(['0', '$0.00'], array_slice($row, 1));
+        }
+
+        [$xpath, $table] = $this->tableNode($path, 'DENOMINACIÓN');
+        $this->assertSame(0, $xpath->query('./w:tr[position() > 1]//w:rPr/w:b', $table)->length);
+        $this->assertSame(0, $xpath->query('./w:tr[position() > 1]//w:shd', $table)->length);
+
+        $this->assertStringContainsString("Total en efectivo\n\$0.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$0.00", $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
+        $this->assertStringNotContainsString('Efectivo bruto', $text);
         $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 'ENTREGA', true)[0]);
     }
 
