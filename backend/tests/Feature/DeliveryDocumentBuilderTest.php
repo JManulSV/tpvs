@@ -45,9 +45,13 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString('uso de la terminal bancaria', $text);
         $this->assertStringContainsString('07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026', $text);
         $this->assertStringContainsString('Mismos que se entregan de la siguiente manera:', $text);
-        $this->assertStringContainsString('Total: $920.00', $text);
+        $this->assertStringContainsString("Total en efectivo\n\$920.00", $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
-        $this->assertStringContainsString('Importe de entrega: $920.00', $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$920.00", $text);
+        $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
+        $this->assertStringNotContainsString('Total: $', $text);
+        $this->assertStringNotContainsString('Importe de entrega: $', $text);
+        $this->assertStringNotContainsString('DENOMINACION', $text);
         // «RECIBO DE ENTREGA» is the title; the signature labels stand alone and live in the footer.
         $this->assertDoesNotMatchRegularExpression('/^(ENTREGA|RECIBE)$/m', $text);
     }
@@ -104,26 +108,51 @@ class DeliveryDocumentBuilderTest extends TestCase
     public function test_the_denomination_table_lists_all_eleven_rows_with_quantities_and_totals(): void
     {
         $path = $this->build($this->delivery(), $this->image('png'));
-        $rows = $this->tableRows($path, 'DENOMINACION');
+        $rows = $this->tableRows($path, 'DENOMINACIÓN');
 
         $this->assertCount(12, $rows);
-        $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $rows[0]);
+        $this->assertSame(['DENOMINACIÓN', 'CANTIDAD', 'TOTAL'], $rows[0]);
         $this->assertSame(
             [
-                ['1000', '0', '$0.00'],
-                ['500', '1', '$500.00'],
-                ['200', '2', '$400.00'],
-                ['100', '0', '$0.00'],
-                ['50', '0', '$0.00'],
-                ['20', '0', '$0.00'],
-                ['10', '2', '$20.00'],
-                ['5', '0', '$0.00'],
-                ['2', '0', '$0.00'],
-                ['1', '0', '$0.00'],
-                ['0.5', '0', '$0.00'],
+                ['$1,000', '0', '$0.00'],
+                ['$500', '1', '$500.00'],
+                ['$200', '2', '$400.00'],
+                ['$100', '0', '$0.00'],
+                ['$50', '0', '$0.00'],
+                ['$20', '0', '$0.00'],
+                ['$10', '2', '$20.00'],
+                ['$5', '0', '$0.00'],
+                ['$2', '0', '$0.00'],
+                ['$1', '0', '$0.00'],
+                ['$0.50', '0', '$0.00'],
             ],
             array_slice($rows, 1),
         );
+    }
+
+    public function test_denomination_rows_with_a_quantity_are_highlighted_and_zero_rows_are_grey(): void
+    {
+        [$xpath, $table] = $this->tableNode($this->build($this->delivery(), $this->image('png')), 'DENOMINACIÓN');
+
+        foreach ($xpath->query('./w:tr[1]/w:tc', $table) as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+
+        $row = fn (string $label): \DOMElement => $xpath->query('./w:tr[w:tc[1][normalize-space(.)="'.$label.'"]]', $table)->item(0);
+
+        foreach ($xpath->query('./w:tc', $row('$500')) as $cell) {
+            $this->assertSame('E6E6E6', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(1, $xpath->query('.//w:rPr/w:b', $cell)->length);
+        }
+
+        foreach ($xpath->query('./w:tc', $row('$1,000')) as $cell) {
+            $this->assertSame('', $xpath->evaluate('string(./w:tcPr/w:shd/@w:fill)', $cell));
+            $this->assertSame(0, $xpath->query('.//w:rPr/w:b', $cell)->length);
+            $this->assertSame('808080', $xpath->evaluate('string(.//w:rPr/w:color/@w:val)', $cell));
+        }
+
+        $this->assertSame(0, $xpath->query('.//w:tcBorders/w:left|.//w:tcBorders/w:right', $table)->length);
     }
 
     public function test_cash_and_document_totals_are_labelled_below_the_table_and_signatures_carry_names(): void
@@ -131,9 +160,12 @@ class DeliveryDocumentBuilderTest extends TestCase
         $path = $this->build($this->delivery(), $this->image('jpeg'));
         $text = $this->documentText($path);
 
-        $belowTable = substr($text, strpos($text, 'DENOMINACION'));
-        $this->assertStringContainsString('Total: $920.00', $belowTable);
-        $this->assertStringContainsString('Importe de entrega: $920.00', $belowTable);
+        $afterTable = substr($text, strpos($text, 'DENOMINACIÓN'));
+        $this->assertMatchesRegularExpression('/^DESGLOSE DE EFECTIVO$/m', $text);
+        $this->assertLessThan(strpos($text, 'DENOMINACIÓN'), strpos($text, 'DESGLOSE DE EFECTIVO'));
+        $this->assertStringContainsString("Total en efectivo\n\$920.00", $afterTable);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$920.00", $afterTable);
+        $this->assertLessThan(strpos($afterTable, 'IMPORTE DE ENTREGA'), strpos($afterTable, 'Total en efectivo'));
 
         $signatures = $this->tableRows($path, 'ENTREGA', true);
         $this->assertSame(['ENTREGA', 'RECIBE'], $signatures[0]);
@@ -154,9 +186,10 @@ class DeliveryDocumentBuilderTest extends TestCase
             'la cantidad de $900.50 (NOVECIENTOS PESOS 50/100 M.N.)',
             $text,
         );
-        $this->assertStringContainsString('Total: $920.00', $text);
-        $this->assertStringContainsString('Importe de entrega: $900.50', $text);
-        $this->assertStringContainsString('Cambio que dará el cliente: $19.50', $text);
+        $this->assertStringContainsString("Total en efectivo\n\$920.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$900.50", $text);
+        $this->assertStringContainsString("Cambio que dará el cliente\n\$19.50", $text);
+        $this->assertLessThan(strpos($text, 'Cambio que dará el cliente'), strpos($text, 'IMPORTE DE ENTREGA'));
     }
 
     public function test_receiver_name_is_blank_when_not_provided(): void
@@ -333,10 +366,10 @@ class DeliveryDocumentBuilderTest extends TestCase
             ['Transferencia', '$0.00', '$100.00'],
             ['Efectivo', '10.00% · $10.00', '$90.00'],
         ], $this->tableRows($path, 'TIPO'));
-        $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 'DENOMINACION')[0]);
-        $this->assertLessThan(strpos($text, 'DENOMINACION'), strpos($text, 'TIPO'));
-        $this->assertStringContainsString('Total: $90.00', $text);
-        $this->assertStringContainsString('Importe de entrega: $90.00', $text);
+        $this->assertSame(['DENOMINACIÓN', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 'DENOMINACIÓN')[0]);
+        $this->assertLessThan(strpos($text, 'DENOMINACIÓN'), strpos($text, 'TIPO'));
+        $this->assertStringContainsString("Total en efectivo\n\$90.00", $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$90.00", $text);
     }
 
     public function test_all_transfer_omits_the_cash_block(): void

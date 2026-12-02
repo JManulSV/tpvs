@@ -7,6 +7,7 @@ use App\Domain\Deliveries\DeliveryInputNormalizer;
 use App\Domain\Deliveries\DeliverySplit;
 use App\Domain\Shared\Money;
 use App\Models\Delivery;
+use PhpOffice\PhpWord\Element\Cell;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
@@ -153,27 +154,14 @@ class DeliveryDocumentBuilder
 
         // Without cash to deliver there is no breakdown, gross cash, document amount or change to print.
         if ($split->hasCash()) {
-            $section->addTextBreak();
-            $this->addCashTable($section, $denominations->all());
-
-            $section->addText(
-                'Total: '.$this->money($cashTotal),
-                ['bold' => true],
-                ['alignment' => Jc::END, 'spaceBefore' => 60],
+            $this->addSectionTitle($section, 'DESGLOSE DE EFECTIVO');
+            $this->addCashSection(
+                $section,
+                $denominations->all(),
+                $cashTotal,
+                $documentReturnAmount,
+                $reconciliation['change_amount'],
             );
-            $section->addText(
-                'Importe de entrega: '.$this->money($documentReturnAmount),
-                ['bold' => true],
-                ['alignment' => Jc::END],
-            );
-
-            if ($reconciliation['change_amount'] !== null) {
-                $section->addText(
-                    'Cambio que dará el cliente: '.$this->money($reconciliation['change_amount']),
-                    ['bold' => true],
-                    ['alignment' => Jc::END],
-                );
-            }
         }
 
         $this->addSignatures($section, $delivery);
@@ -355,34 +343,115 @@ class DeliveryDocumentBuilder
         ], fn ($value): bool => $value !== null);
     }
 
-    /** @param  array<string, int>  $quantities  keyed by canonical denomination */
-    private function addCashTable(Section $section, array $quantities): void
-    {
-        $table = $section->addTable([
-            'borderSize' => 6,
+    /**
+     * The denomination table on the left and the total cards on the right.
+     *
+     * @param  array<string, int>  $quantities  keyed by canonical denomination
+     */
+    private function addCashSection(
+        Section $section,
+        array $quantities,
+        string $cashTotal,
+        string $documentReturnAmount,
+        ?string $changeAmount,
+    ): void {
+        $tableWidth = 5784;
+        $gap = 288;
+        $cardsWidth = self::CONTENT_WIDTH - $tableWidth - $gap;
+
+        $layout = $section->addTable($this->layoutTableStyle());
+        $layout->addRow();
+
+        $this->addCashTable($layout->addCell($tableWidth), $tableWidth, $quantities);
+        $layout->addCell($gap);
+
+        $cards = $layout->addCell($cardsWidth);
+        $this->addCard($cards, $cardsWidth, 'Total en efectivo', ['size' => self::TABLE_FONT_SIZE], $cashTotal, 16, [
+            'borderSize' => 4,
+            'borderColor' => self::COLOR_BORDER,
+        ]);
+        $this->addCardGap($cards);
+        $this->addCard($cards, $cardsWidth, 'IMPORTE DE ENTREGA', ['size' => 10, 'bold' => true], $documentReturnAmount, 24, [
+            'borderSize' => 12,
             'borderColor' => '000000',
-            'alignment' => Jc::CENTER,
-            'cellMargin' => 40,
         ]);
 
-        $header = ['bold' => true];
+        if ($changeAmount !== null) {
+            $this->addCardGap($cards);
+            $this->addCard($cards, $cardsWidth, 'Cambio que dará el cliente', ['size' => self::TABLE_FONT_SIZE], $changeAmount, 16, [], self::COLOR_HEADER);
+        }
+    }
+
+    /**
+     * DENOMINACIÓN | CANTIDAD | TOTAL for the 11 official denominations. Rows
+     * with a quantity are bold on a grey fill; rows in zero are grey text.
+     *
+     * @param  array<string, int>  $quantities  keyed by canonical denomination
+     */
+    private function addCashTable(Cell $container, int $width, array $quantities): void
+    {
+        $widths = [2184, 1600, $width - 2184 - 1600];
+        $alignments = [Jc::START, Jc::CENTER, Jc::END];
+
+        $table = $container->addTable($this->dataTableStyle($width));
+
         $table->addRow();
-        $table->addCell(2800)->addText('DENOMINACION', $header, ['alignment' => Jc::CENTER]);
-        $table->addCell(2000)->addText('CANTIDAD', $header, ['alignment' => Jc::CENTER]);
-        $table->addCell(2800)->addText('TOTAL', $header, ['alignment' => Jc::CENTER]);
+        foreach (['DENOMINACIÓN', 'CANTIDAD', 'TOTAL'] as $i => $label) {
+            $table->addCell($widths[$i], $this->dataCellStyle(self::COLOR_HEADER))
+                ->addText($label, ['bold' => true, 'size' => self::TABLE_FONT_SIZE], ['alignment' => $alignments[$i]]);
+        }
 
         foreach (CashBreakdown::DENOMINATIONS as $value) {
             $quantity = $quantities[$value] ?? 0;
+            $font = $quantity > 0
+                ? ['size' => self::TABLE_FONT_SIZE, 'bold' => true]
+                : ['size' => self::TABLE_FONT_SIZE, 'color' => self::COLOR_SECONDARY];
+            $values = [
+                $this->denominationLabel($value),
+                (string) $quantity,
+                $this->money($this->cash->cashTotal([['value' => $value, 'quantity' => $quantity]])),
+            ];
 
             $table->addRow();
-            $table->addCell(2800)->addText($this->denominationLabel($value), [], ['alignment' => Jc::END]);
-            $table->addCell(2000)->addText((string) $quantity, [], ['alignment' => Jc::CENTER]);
-            $table->addCell(2800)->addText(
-                $this->money($this->cash->cashTotal([['value' => $value, 'quantity' => $quantity]])),
-                [],
-                ['alignment' => Jc::END],
-            );
+            foreach ($values as $i => $text) {
+                $table->addCell($widths[$i], $this->dataCellStyle($quantity > 0 ? self::COLOR_HEADER : null))
+                    ->addText($text, $font, ['alignment' => $alignments[$i]]);
+            }
         }
+    }
+
+    /**
+     * A one-cell table: the label on top and the amount, bold and right-aligned, below.
+     *
+     * @param  array<string, mixed>  $labelFont
+     * @param  array<string, mixed>  $border
+     */
+    private function addCard(
+        Cell $container,
+        int $width,
+        string $label,
+        array $labelFont,
+        string $amount,
+        int $amountSize,
+        array $border,
+        ?string $fill = null,
+    ): void {
+        $table = $container->addTable($border + [
+            'width' => $width,
+            'unit' => TblWidth::TWIP,
+            'layout' => TableStyle::LAYOUT_FIXED,
+            'cellMargin' => 120,
+        ]);
+
+        $table->addRow();
+        $cell = $table->addCell($width, $fill === null ? [] : ['bgColor' => $fill]);
+        $cell->addText($label, $labelFont);
+        $cell->addText($this->money($amount), ['bold' => true, 'size' => $amountSize], ['alignment' => Jc::END]);
+    }
+
+    private function addCardGap(Cell $container): void
+    {
+        $container->addText('', ['size' => 4], ['spaceAfter' => 80]);
     }
 
     private function addSignatures(Section $section, Delivery $delivery): void
@@ -473,10 +542,12 @@ class DeliveryDocumentBuilder
         return [max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale))];
     }
 
-    /** "1000.00" => "1000", "0.50" => "0.5" */
+    /** "1000.00" => "$1,000", "0.50" => "$0.50" */
     private function denominationLabel(string $value): string
     {
-        return rtrim(rtrim($value, '0'), '.');
+        [$whole, $fraction] = explode('.', Money::fromDecimal($value)->toDecimal());
+
+        return '$'.number_format((int) $whole).($fraction === '00' ? '' : '.'.$fraction);
     }
 
     /** "9800.50" => "$9,800.50" */
