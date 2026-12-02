@@ -12,14 +12,23 @@ use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Settings;
 use PhpOffice\PhpWord\SimpleType\Jc;
+use PhpOffice\PhpWord\SimpleType\TblWidth;
+use PhpOffice\PhpWord\Style\Table as TableStyle;
 use RuntimeException;
 use Throwable;
 
 class DeliveryDocumentBuilder
 {
-    private const FONT = 'Arial';
+    private const FONT = 'Calibri';
 
     private const FONT_SIZE = 11;
+
+    /** Letter width (12240) minus the 1134-twip left and right margins. */
+    private const CONTENT_WIDTH = 9972;
+
+    private const CITY = 'Guadalajara, Jalisco';
+
+    private const COLOR_SECONDARY = '808080';
 
     /** Maximum image box in points, sized so the receipt fits on one Letter page. */
     private const IMAGE_MAX_WIDTH = 300;
@@ -104,6 +113,7 @@ class DeliveryDocumentBuilder
 
         $phpWord = new PhpWord;
         $phpWord->setDefaultFontName(self::FONT);
+        $phpWord->setDefaultAsianFontName(self::FONT);
         $phpWord->setDefaultFontSize(self::FONT_SIZE);
         $phpWord->setDefaultParagraphStyle(['spaceAfter' => 0, 'spacing' => 0]);
 
@@ -117,11 +127,7 @@ class DeliveryDocumentBuilder
             'marginRight' => 1134,
         ]);
 
-        $section->addText(
-            $this->dates->longDate($delivery->delivery_date).', GUADALAJARA, JALISCO.',
-            ['bold' => true],
-            ['alignment' => Jc::END, 'spaceAfter' => 360],
-        );
+        $this->addHeader($section, $delivery);
 
         $section->addText(
             sprintf(
@@ -133,7 +139,7 @@ class DeliveryDocumentBuilder
                 $this->dates->weekRange($record->week_start_date, $record->week_end_date),
             ),
             [],
-            ['alignment' => Jc::BOTH, 'spaceAfter' => 240],
+            ['alignment' => Jc::BOTH, 'spaceBefore' => 240, 'spaceAfter' => 240],
         );
 
         [$width, $height] = $this->scaledImageSize($imagePath);
@@ -179,6 +185,43 @@ class DeliveryDocumentBuilder
         $this->addSignatures($section, $delivery);
 
         return $phpWord;
+    }
+
+    /**
+     * Title and subtitle on the left, date and city on the right, over a
+     * 2¼ pt black rule that spans the page.
+     */
+    private function addHeader(Section $section, Delivery $delivery): void
+    {
+        $table = $section->addTable($this->layoutTableStyle());
+        $rule = ['borderBottomSize' => 18, 'borderBottomColor' => '000000'];
+        $leftWidth = 5486;
+
+        $table->addRow();
+        $left = $table->addCell($leftWidth, $rule);
+        $left->addText('RECIBO DE ENTREGA', ['bold' => true, 'size' => 20]);
+        $left->addText('Uso de terminal bancaria', ['color' => self::COLOR_SECONDARY]);
+
+        $right = $table->addCell(self::CONTENT_WIDTH - $leftWidth, array_merge($rule, ['valign' => 'bottom']));
+        $right->addText($this->dates->longDate($delivery->delivery_date), ['bold' => true], ['alignment' => Jc::END]);
+        $right->addText(self::CITY, ['color' => self::COLOR_SECONDARY], ['alignment' => Jc::END]);
+    }
+
+    /**
+     * A borderless, full-width table used only to place content side by side.
+     *
+     * @return array<string, mixed>
+     */
+    private function layoutTableStyle(): array
+    {
+        return [
+            'width' => self::CONTENT_WIDTH,
+            'unit' => TblWidth::TWIP,
+            'layout' => TableStyle::LAYOUT_FIXED,
+            'cellMarginLeft' => 0,
+            'cellMarginRight' => 0,
+            'cellMarginBottom' => 100,
+        ];
     }
 
     /**

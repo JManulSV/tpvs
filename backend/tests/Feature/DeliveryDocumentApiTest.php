@@ -57,7 +57,9 @@ class DeliveryDocumentApiTest extends TestCase
 
         $text = $this->documentText($response->streamedContent());
         $this->assertStringContainsString('NOVECIENTOS VEINTE PESOS 00/100 M.N.', $text);
-        $this->assertStringContainsString('GUADALAJARA, JALISCO.', $text);
+        $this->assertStringContainsString('RECIBO DE ENTREGA', $text);
+        $this->assertStringContainsString('Guadalajara, Jalisco', $text);
+        $this->assertStringNotContainsString('GUADALAJARA, JALISCO.', $text);
     }
 
     public function test_jpeg_png_and_webp_images_all_generate_a_document_with_one_embedded_picture(): void

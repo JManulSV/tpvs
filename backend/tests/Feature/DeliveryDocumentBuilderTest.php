@@ -35,7 +35,11 @@ class DeliveryDocumentBuilderTest extends TestCase
         $path = $this->build($delivery, $this->image('jpeg'));
         $text = $this->documentText($path);
 
-        $this->assertStringContainsString('Miércoles 08 de julio de 2026, GUADALAJARA, JALISCO.', $text);
+        $this->assertStringContainsString('RECIBO DE ENTREGA', $text);
+        $this->assertStringContainsString('Uso de terminal bancaria', $text);
+        $this->assertStringContainsString('Miércoles 08 de julio de 2026', $text);
+        $this->assertStringContainsString('Guadalajara, Jalisco', $text);
+        $this->assertStringNotContainsString('GUADALAJARA, JALISCO.', $text);
         $this->assertStringContainsString('C. SOL QUEZAL FLORES GÓMEZ', $text);
         $this->assertStringContainsString('la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)', $text);
         $this->assertStringContainsString('uso de la terminal bancaria', $text);
@@ -44,8 +48,26 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString('Total: $920.00', $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
         $this->assertStringContainsString('Importe de entrega: $920.00', $text);
-        $this->assertStringNotContainsString('ENTREGA', $text);
-        $this->assertStringNotContainsString('RECIBE', $text);
+        // «RECIBO DE ENTREGA» is the title; the signature labels stand alone and live in the footer.
+        $this->assertDoesNotMatchRegularExpression('/^(ENTREGA|RECIBE)$/m', $text);
+    }
+
+    public function test_calibri_is_the_default_font(): void
+    {
+        $styles = $this->zipEntry($this->build($this->delivery(), $this->image('jpeg')), 'word/styles.xml');
+
+        $this->assertStringContainsString('w:ascii="Calibri"', $styles);
+        $this->assertStringNotContainsString('Arial', $styles);
+    }
+
+    public function test_the_header_date_uses_the_long_spanish_format(): void
+    {
+        $delivery = $this->delivery();
+        $delivery->forceFill(['delivery_date' => '2026-12-01'])->save();
+
+        $text = $this->documentText($this->build($delivery->fresh(), $this->image('jpeg')));
+
+        $this->assertStringContainsString('Martes 01 de diciembre de 2026', $text);
     }
 
     public function test_signatures_are_in_the_footer_and_not_in_the_body_with_and_without_cash(): void
@@ -60,15 +82,14 @@ class DeliveryDocumentBuilderTest extends TestCase
             $this->assertStringContainsString('ENTREGA', $footer);
             $this->assertStringContainsString('RECIBE', $footer);
             $this->assertStringContainsString('SOL QUEZAL FLORES GÓMEZ', $footer);
-            $this->assertStringNotContainsString('ENTREGA', $body);
-            $this->assertStringNotContainsString('RECIBE', $body);
+            $this->assertDoesNotMatchRegularExpression('/^(ENTREGA|RECIBE)$/m', $body);
         }
     }
 
     public function test_the_denomination_table_lists_all_eleven_rows_with_quantities_and_totals(): void
     {
         $path = $this->build($this->delivery(), $this->image('png'));
-        $rows = $this->tableRows($path, 1);
+        $rows = $this->tableRows($path, 'DENOMINACION');
 
         $this->assertCount(12, $rows);
         $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $rows[0]);
@@ -99,7 +120,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertStringContainsString('Total: $920.00', $belowTable);
         $this->assertStringContainsString('Importe de entrega: $920.00', $belowTable);
 
-        $signatures = $this->tableRows($path, 0, true);
+        $signatures = $this->tableRows($path, 'ENTREGA', true);
         $this->assertSame(['ENTREGA', 'RECIBE'], $signatures[0]);
         $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', 'JUAN PÉREZ'], $signatures[2]);
     }
@@ -127,7 +148,7 @@ class DeliveryDocumentBuilderTest extends TestCase
     {
         $path = $this->build($this->delivery(receivedBy: null), $this->image('jpeg'));
 
-        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', ''], $this->tableRows($path, 0, true)[2]);
+        $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', ''], $this->tableRows($path, 'ENTREGA', true)[2]);
     }
 
     public function test_week_range_across_years_shows_both_years(): void
@@ -222,7 +243,7 @@ class DeliveryDocumentBuilderTest extends TestCase
     public function test_the_return_split_table_comes_first_and_shows_only_the_extra_commission(): void
     {
         // Pre-SPEC 28 delivery: all cash, no extra commission.
-        $rows = $this->tableRows($this->build($this->delivery(), $this->image('jpeg')), 0);
+        $rows = $this->tableRows($this->build($this->delivery(), $this->image('jpeg')), 'TIPO');
 
         $this->assertSame([
             ['TIPO', 'COMISIÓN', 'RETORNO'],
@@ -247,8 +268,8 @@ class DeliveryDocumentBuilderTest extends TestCase
             ['TIPO', 'COMISIÓN', 'RETORNO'],
             ['Transferencia', '$0.00', '$100.00'],
             ['Efectivo', '10.00% · $10.00', '$90.00'],
-        ], $this->tableRows($path, 0));
-        $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 1)[0]);
+        ], $this->tableRows($path, 'TIPO'));
+        $this->assertSame(['DENOMINACION', 'CANTIDAD', 'TOTAL'], $this->tableRows($path, 'DENOMINACION')[0]);
         $this->assertLessThan(strpos($text, 'DENOMINACION'), strpos($text, 'TIPO'));
         $this->assertStringContainsString('Total: $90.00', $text);
         $this->assertStringContainsString('Importe de entrega: $90.00', $text);
@@ -269,13 +290,13 @@ class DeliveryDocumentBuilderTest extends TestCase
             ['TIPO', 'COMISIÓN', 'RETORNO'],
             ['Transferencia', '$0.00', '$200.00'],
             ['Efectivo', '10.00% · $0.00', '$0.00'],
-        ], $this->tableRows($path, 0));
+        ], $this->tableRows($path, 'TIPO'));
         $this->assertStringNotContainsString('DENOMINACION', $text);
         $this->assertStringNotContainsString('Efectivo bruto', $text);
         $this->assertStringNotContainsString('Total:', $text);
         $this->assertStringNotContainsString('Importe de entrega', $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
-        $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 0, true)[0]);
+        $this->assertSame(['ENTREGA', 'RECIBE'], $this->tableRows($path, 'ENTREGA', true)[0]);
     }
 
     private function delivery(
@@ -367,10 +388,17 @@ class DeliveryDocumentBuilderTest extends TestCase
 
     private function documentXml(string $path): string
     {
+        return $this->zipEntry($path, 'word/document.xml');
+    }
+
+    private function zipEntry(string $path, string $name): string
+    {
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($path) === true, 'The result must be a valid zip/docx file.');
-        $xml = $zip->getFromName('word/document.xml');
+        $xml = $zip->getFromName($name);
         $zip->close();
+
+        $this->assertIsString($xml, "The document must contain {$name}.");
 
         return $xml;
     }
@@ -402,15 +430,32 @@ class DeliveryDocumentBuilderTest extends TestCase
         return $xml;
     }
 
-    private function tableRows(string $path, int $tableIndex, bool $inFooter = false): array
+    /**
+     * Rows of the table whose first cell reads $firstCell. Tables are found by
+     * that text, not by position, because layout tables shift the indexes.
+     * Only the table's own rows and cells are returned, never nested ones.
+     *
+     * @return list<list<string>>
+     */
+    private function tableRows(string $path, string $firstCell, bool $inFooter = false): array
     {
         $dom = new \DOMDocument;
         $dom->loadXML($inFooter ? $this->footerXml($path) : $this->documentXml($path));
         $xpath = new \DOMXPath($dom);
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
 
+        $matches = [];
+        foreach ($xpath->query('//w:tbl') as $table) {
+            $cell = $xpath->query('./w:tr[1]/w:tc[1]', $table)->item(0);
+            if ($cell !== null && trim($cell->textContent) === $firstCell) {
+                $matches[] = $table;
+            }
+        }
+
+        $this->assertCount(1, $matches, "Expected exactly one table whose first cell is \"{$firstCell}\".");
+
         $rows = [];
-        foreach ($xpath->query('//w:tbl')->item($tableIndex)->getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'tr') as $row) {
+        foreach ($xpath->query('./w:tr', $matches[0]) as $row) {
             $cells = [];
             foreach ($xpath->query('./w:tc', $row) as $cell) {
                 $cells[] = $cell->textContent;
