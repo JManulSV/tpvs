@@ -28,6 +28,7 @@
 | Documento | Plantilla | SPEC |
 | --- | --- | --- |
 | Recibo de entrega (Word) | `DeliveryReceipt.pdf` | 32 |
+| Reporte Excel (resumen) | `ReportWorkbook.xlsx` | 33 |
 
 `/login` (SPEC 17) has no template here; its design is described in the SPEC.
 
