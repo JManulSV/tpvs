@@ -152,3 +152,22 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - **Click dispatch:** as in SPEC 30, Playwright pointer clicks did not register; buttons were triggered with DOM `click()` and the login form with `requestSubmit()`.
 - **Seen, out of scope:** `requested_cash_amount` and `cash_commission_percentage` show raw field names and unformatted values in the panel. Added to `docs/BACKLOG.md`.
 - **Data left in `tpvs`:** records `#12` (`CONFIRMED`, delivery `#10`, Word generated) and `#13` (`NEEDS_REVIEW`).
+
+## Delivery receipt redesign (SPEC 32)
+
+**Date:** 2026-12-02. Visual checkpoint of the Word receipt, without the browser. Four `.docx` were built by `DeliveryDocumentBuilder` from in-memory models (no database writes), with a synthetic 1600×700 image, delivery date 2026-12-01 and week 16–22 November 2026. They were converted to PDF with LibreOffice Writer (Alpine package, throwaway container) using Carlito, the metric-compatible substitute for Calibri, and compared with `docs/design/templates/DeliveryReceipt.pdf`. Not opened in Microsoft Word.
+
+| Case | Data | Pages |
+| --- | --- | --- |
+| PDF reference case | transfer `2,600.00`, cash `2,614.91` (`0.80% · $21.09`), 5 × `$500` + 1 × `$200`, document amount `2,614.00`, change `$86.00`, no receiver name | 1 |
+| All cash, no change | `920.00`, 1 × `$500` + 2 × `$200` + 2 × `$10`, document amount `920.00` | 1 |
+| All transfer | `200.00` at `10%` extra commission, empty breakdown | 1 |
+| Receiver name captured | PDF case with `received_by_name` = «Juan Pérez» | 1 |
+
+- **First render:** all four took two Letter pages, and borders appeared around the section titles and between the split-table columns. The tables were adjacent with no paragraph between them, so LibreOffice joined them into one table that took the image panel's borders. **Fix:** an almost invisible spacer paragraph before and after each section title (`addSpacer()`). The data-cell padding went from `50` to `25` twips and the image-panel padding from `120` to `80`.
+- **Second render:** all four on one Letter page, signatures at the bottom of the page in the footer.
+- **Matches the reference:** header with title, subtitle, date, city and the thick rule. Sentence with bold name, amount with words and week, ending in a period. Image in a grey panel. «FORMA DE ENTREGA» with the side bar and the note on the right. Split table with a grey header and bold RETORNO. «DESGLOSE DE EFECTIVO» in two columns, with rows that have a quantity in bold on grey, rows in zero in grey text, and the three cards (thin border, thick black border, grey fill).
+- **All transfer:** the 11 rows in `0` / `$0.00`, «Total en efectivo» and «IMPORTE DE ENTREGA» at `$0.00`, no change card.
+- **Signatures:** «Nombre y firma» in grey under RECIBE without a name; `JUAN PÉREZ` with one.
+- **Known differences from the reference, by design:** square corners instead of rounded ones, Calibri/Carlito instead of Lato, and slightly different spacing around the section titles.
+- **Checks:** `make test` (512 tests) and Pint on the changed backend files passed after the fix.

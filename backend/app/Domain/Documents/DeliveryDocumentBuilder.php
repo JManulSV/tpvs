@@ -218,7 +218,7 @@ class DeliveryDocumentBuilder
             'layout' => TableStyle::LAYOUT_FIXED,
             'borderSize' => 4,
             'borderColor' => self::COLOR_BORDER,
-            'cellMargin' => 120,
+            'cellMargin' => 80,
         ]);
 
         $table->addRow();
@@ -253,9 +253,12 @@ class DeliveryDocumentBuilder
      */
     private function addSectionTitle(Section $section, string $title, ?string $aside = null): void
     {
-        $table = $section->addTable($this->layoutTableStyle());
         $titleWidth = $aside === null ? self::CONTENT_WIDTH : 4372;
-        $spacing = ['spaceBefore' => 280, 'spaceAfter' => 40];
+        $spacing = ['spaceBefore' => 0, 'spaceAfter' => 0];
+
+        // Word and LibreOffice merge tables that touch; a paragraph keeps each one separate.
+        $this->addSpacer($section, 200);
+        $table = $section->addTable($this->layoutTableStyle());
 
         $table->addRow();
         $table->addCell($titleWidth, [
@@ -271,6 +274,14 @@ class DeliveryDocumentBuilder
                 $spacing + ['alignment' => Jc::END],
             );
         }
+
+        $this->addSpacer($section, 60);
+    }
+
+    /** An almost invisible paragraph: vertical room, and a break between two tables. */
+    private function addSpacer(Section $section, int $twips): void
+    {
+        $section->addText('', ['size' => 1], ['spaceBefore' => $twips, 'spaceAfter' => 0]);
     }
 
     /**
@@ -324,8 +335,8 @@ class DeliveryDocumentBuilder
             'width' => $width,
             'unit' => TblWidth::TWIP,
             'layout' => TableStyle::LAYOUT_FIXED,
-            'cellMarginTop' => 50,
-            'cellMarginBottom' => 50,
+            'cellMarginTop' => 25,
+            'cellMarginBottom' => 25,
             'cellMarginLeft' => 100,
             'cellMarginRight' => 100,
         ];
