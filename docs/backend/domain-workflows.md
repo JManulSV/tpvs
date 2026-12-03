@@ -215,7 +215,7 @@ SPEC 14 coverage includes the three document amount options, transient customer-
 
 ## Reports and Excel
 
-**SPEC:** 13.
+**SPEC:** 13, 33.
 
 **Purpose:** Let users review official totals of confirmed Records and export the same data to an on-demand Excel file, without storing the file.
 
@@ -229,7 +229,7 @@ SPEC 14 coverage includes the three document amount options, transient customer-
 2. `ReportQuery` selects only `CONFIRMED` Records that match the filters; the month is the month of `week_end_date`.
 3. For the screen, Laravel returns the filters, period, global totals, the company breakdown, and one page of included Records. Totals and the breakdown cover the full filtered set.
 4. For the export, the same query provides every included Record with its movements, Delivery, and cash denominations.
-5. `ReportWorkbookBuilder` writes `Resumen`, `Registros`, `Detalles`, and `Efectivo` with PhpSpreadsheet into a temporary file.
+5. `ExportReportRequest` reads `format`. By default (`resumen`), `ReportSummaryWorkbookBuilder` writes one `Reporte` sheet with a block per company; with `format=detallado`, `ReportWorkbookBuilder` writes `Resumen`, `Registros`, `Detalles`, and `Efectivo`. Both use PhpSpreadsheet and a temporary file.
 6. Laravel streams the file as an attachment named from the filters and deletes the temporary file.
 
 **Database changes:** None. Reports and exports are read-only; no history is written.

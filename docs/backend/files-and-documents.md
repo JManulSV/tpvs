@@ -2,7 +2,7 @@
 
 ## SPECs
 
-Record images: SPEC 05. Word delivery document: SPEC 12, 14. Excel report: SPEC 13.
+Record images: SPEC 05. Word delivery document: SPEC 12, 14. Excel report: SPEC 13, 33.
 
 ## Private Images
 
@@ -31,9 +31,9 @@ Word delivery documents (SPEC 12):
 - Write the `.docx` to the system temporary directory, send it with `Content-Disposition: attachment` and `Cache-Control: private, no-store`, and delete it after sending. Delete temporary files on every failure path as well.
 - Do not store, version, or index generated documents.
 
-Excel reports (SPEC 13):
+Excel reports (SPEC 13, 33):
 
-- Build the workbook from the same `ReportQuery` that feeds `GET /api/reports`.
+- Build either workbook format (`resumen` or `detallado`) from the same `ReportQuery` that feeds `GET /api/reports`.
 - Write the `.xlsx` to the system temporary directory, send it with `Content-Disposition: attachment` and `Cache-Control: private, no-store`, and delete it after sending. Delete temporary files on every failure path as well.
 - Do not store, version, or index generated workbooks.
 

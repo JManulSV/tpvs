@@ -445,11 +445,13 @@ Both routes require Laravel's authenticated Sanctum session. They are read-only 
 | `company_id` | Optional, existing company id | `Record.company_id` |
 | `page` | Optional, integer `>= 1`, default `1` | Included-records list only |
 | `per_page` | Optional, `1..100`, default `15` | Included-records list only |
+| `format` | Optional, `resumen` (default) or `detallado` | `GET /api/documents/excel` only (SPEC 33) |
 
 - `Record.status = CONFIRMED` is always applied; no parameter can include other statuses.
 - Filters combine with `AND`; `month` and `week` may be sent together.
 - Invalid filters return Laravel's standard `422`.
 - `GET /api/documents/excel` ignores `page` and `per_page` and always exports the full filtered set.
+- `format` is validated only by `GET /api/documents/excel` (`ExportReportRequest`); any other value returns `422`. `GET /api/reports` does not accept it and ignores it.
 
 ### `GET /api/reports`
 
@@ -511,7 +513,7 @@ A successful response is `200` with a binary body and:
 - `Content-Disposition: attachment; filename="Reporte_Semana_38_2026.xlsx"`
 - `Cache-Control: private, no-store`
 
-The workbook has the sheets `Resumen`, `Registros`, `Detalles`, and `Efectivo`, and no AI extraction sheet. Sheet columns, number formats, and the file-name rules are defined in [`../document-generation.md`](../document-generation.md). An empty result still returns `200` with the four sheets. The file is written to a temporary location and deleted after it is sent; the export writes no history.
+With `format=resumen` or no `format`, the workbook has one sheet, `Reporte`, with a block per company and a `TOTAL GLOBAL` row (SPEC 33); an empty result returns `200` with only `TOTAL GLOBAL` at `0`. With `format=detallado`, the workbook has the sheets `Resumen`, `Registros`, `Detalles`, and `Efectivo` (SPEC 13); an empty result returns `200` with the four sheets. Neither format has an AI extraction sheet or formulas. The file name and headers are the same for both formats. Layouts, number formats, and the file-name rules are defined in [`../document-generation.md`](../document-generation.md). The file is written to a temporary location and deleted after it is sent; the export writes no history.
 
 Errors for both routes: `401` unauthenticated; `422` invalid filters, including a missing `year` or a non-existent `company_id`. A generic, safe `500` is returned if workbook construction fails, with no private details and no temporary file left behind.
 
