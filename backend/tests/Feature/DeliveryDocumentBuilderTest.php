@@ -217,7 +217,7 @@ class DeliveryDocumentBuilderTest extends TestCase
         $this->assertSame(['SOL QUEZAL FLORES GÓMEZ', '', 'JUAN PÉREZ'], $signatures[1]);
     }
 
-    public function test_document_uses_the_adjusted_amount_in_numbers_and_words_and_prints_customer_change(): void
+    public function test_document_prints_the_adjusted_amount_in_its_card_and_customer_change(): void
     {
         $path = $this->build(
             $this->delivery(),
@@ -227,10 +227,12 @@ class DeliveryDocumentBuilderTest extends TestCase
         );
         $text = $this->documentText($path);
 
+        // The statement shows the return, not the adjusted document amount (SPEC 34).
         $this->assertStringContainsString(
-            'la cantidad de $900.50 (NOVECIENTOS PESOS 50/100 M.N.)',
+            'la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)',
             $text,
         );
+        $this->assertStringNotContainsString('$900.50 (', $text);
         $this->assertStringContainsString("Total en efectivo\n\$920.00", $text);
         $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$900.50", $text);
         $this->assertStringContainsString("Cambio que dará el cliente\n\$19.50", $text);
@@ -471,7 +473,39 @@ class DeliveryDocumentBuilderTest extends TestCase
             // Sum of the column, not the rounded amount in the statement (SPEC 32).
             ['TOTAL', '$5,236.00', '$21.09', '$5,214.91'],
         ], $this->tableRows($path, 'TIPO'));
-        $this->assertStringContainsString('la cantidad de $5,214.00', $this->documentText($path));
+        // The statement shows the RETURN total with its cents, not the rounded document amount (SPEC 34).
+        $this->assertStringContainsString(
+            'la cantidad de $5,214.91 (CINCO MIL DOSCIENTOS CATORCE PESOS 91/100 M.N.)',
+            $this->documentText($path),
+        );
+        $this->assertStringNotContainsString('$5,214.00', $this->documentText($path));
+    }
+
+    public function test_the_statement_shows_the_return_with_cents_when_the_document_amount_is_rounded(): void
+    {
+        // 900.21 return, all cash; the breakdown was rounded up to a 901.00 document amount.
+        $delivery = $this->createDelivery(
+            ['commission' => '0.00', 'return_amount' => '900.21'],
+            [
+                'delivery_date' => '2026-07-08',
+                'delivered_by_name' => 'Sol Quezal Flores Gómez',
+                'prepared_return_amount' => '900.21',
+                'requested_cash_amount' => '900.21',
+                'cash_commission_percentage' => '0.00',
+                'cash_commission' => '0.00',
+                'cash_amount' => '900.21',
+            ],
+            [['500.00', 1], ['200.00', 2], ['1.00', 1]],
+        );
+
+        $path = $this->build($delivery, $this->image('jpeg'), '901.00');
+        $text = $this->documentText($path);
+
+        $this->assertStringContainsString('la cantidad de $900.21 (NOVECIENTOS PESOS 21/100 M.N.)', $text);
+        $this->assertStringNotContainsString('$901.00 (', $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$901.00", $text);
+        // The statement and the RETURN cell of the TOTAL row print the same amount.
+        $this->assertSame('$900.21', array_slice($this->tableRows($path, 'TIPO'), -1)[0][3]);
     }
 
     public function test_mixed_split_prints_transfer_plus_document_amount_and_both_tables(): void

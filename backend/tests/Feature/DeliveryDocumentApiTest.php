@@ -272,7 +272,10 @@ class DeliveryDocumentApiTest extends TestCase
 
         $response->assertOk();
         $text = $this->documentText($response->streamedContent());
-        $this->assertStringContainsString('NOVECIENTOS VEINTIÚN PESOS 00/100 M.N.', $text);
+        // The statement keeps the 920.00 return; the selected 921.00 goes to the card (SPEC 34).
+        $this->assertStringContainsString('la cantidad de $920.00 (NOVECIENTOS VEINTE PESOS 00/100 M.N.)', $text);
+        $this->assertStringNotContainsString('NOVECIENTOS VEINTIÚN PESOS', $text);
+        $this->assertStringContainsString("IMPORTE DE ENTREGA\n\$921.00", $text);
         $this->assertStringNotContainsString('Cambio que dará el cliente', $text);
         $this->assertSame(1, HistoryEvent::query()->where('action', HistoryAction::DOCUMENT_GENERATED)->count());
     }

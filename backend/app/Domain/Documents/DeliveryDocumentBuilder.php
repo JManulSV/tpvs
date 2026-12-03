@@ -120,10 +120,10 @@ class DeliveryDocumentBuilder
             (string) $delivery->requested_cash_amount,
             (string) $delivery->cash_commission_percentage,
         );
-        // What the customer receives in total: the transfer plus the adjusted cash (SPEC 28).
-        $receivedAmount = Money::fromDecimal($split->transferAmount)
-            ->add(Money::fromDecimal($documentReturnAmount))
-            ->toDecimal();
+        // The RETURN total: the transfer plus the net cash, with its cents (SPEC 34). The
+        // statement and the TOTAL row print this same value; the document amount only drives
+        // the cash breakdown and its cards.
+        $returnTotal = $this->sum($split->transferAmount, (string) $delivery->cash_amount);
 
         $phpWord = new PhpWord;
         $phpWord->setDefaultFontName(self::FONT);
@@ -146,14 +146,14 @@ class DeliveryDocumentBuilder
         $this->addStatement(
             $section,
             mb_strtoupper($delivery->delivered_by_name),
-            $receivedAmount,
+            $returnTotal,
             $this->dates->weekRange($record->week_start_date, $record->week_end_date),
         );
 
         $this->addImagePanel($section, $imagePath);
 
         $this->addSectionTitle($section, 'FORMA DE ENTREGA', 'Mismos que se entregan de la siguiente manera:');
-        $this->addReturnSplitTable($section, $delivery, $split);
+        $this->addReturnSplitTable($section, $delivery, $split, $returnTotal);
 
         // Always printed, so every receipt has the same structure (SPEC 32). Without cash
         // the breakdown is empty by rule: every row, both cards are $0.00 and no change is possible.
@@ -296,7 +296,7 @@ class DeliveryDocumentBuilder
      * commission is shown: the base commission is already out of the official return.
      * The cash row shows the stored net cash; the adjusted amount is printed below.
      */
-    private function addReturnSplitTable(Section $section, Delivery $delivery, DeliverySplit $split): void
+    private function addReturnSplitTable(Section $section, Delivery $delivery, DeliverySplit $split, string $returnTotal): void
     {
         $widths = [2772, 2400, 2400, 2400];
         $alignments = [Jc::START, Jc::END, Jc::END, Jc::END];
@@ -333,12 +333,12 @@ class DeliveryDocumentBuilder
         }
 
         // Each column adds up both rows, so the RETURN total uses the cash before the
-        // document amount rounds it (5,214.91, not the 5,214.00 in the statement).
+        // document amount rounds it (5,214.91, not 5,214.00). The statement prints it too.
         $total = [
             'TOTAL',
             $this->money($this->sum($split->transferAmount, $split->requestedCashAmount)),
             $this->money((string) $delivery->cash_commission),
-            $this->money($this->sum($split->transferAmount, (string) $delivery->cash_amount)),
+            $this->money($returnTotal),
         ];
 
         $table->addRow();
