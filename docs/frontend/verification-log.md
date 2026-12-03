@@ -176,3 +176,28 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - **IMPORTE DE ENTREGA card past the right margin in Word (reported by the user):** the cards are nested tables as wide as their column (3900 twips), so their right border sat exactly on the page margin. LibreOffice drew it inside; in the user's Word the 1.5 pt black border of IMPORTE DE ENTREGA was cut off on the right. Not reproduced by the agent (no Word available). **Fix:** the cards are `CARD_RIGHT_INSET` (180 twips, ≈ 3 mm) narrower than their column, on the left of it. The four `.docx` were rendered again: one Letter page each, the cards end about 3 mm inside the right margin.
 - **TOTAL row (step 14, added to the spec after the card fix):** the four `.docx` were built and rendered again. All four stay on one Letter page. The split table ends with `TOTAL`, grey and bold: in the PDF case `$5,236.00 | $21.09 | $5,214.91` (the RETURN total is the sum of the column, not the `$5,214.00` of the statement, by design); all transfer `$200.00 | $0.00 | $200.00`. The row adds about one table line of height, so the room left on the longest case is smaller than the 400 twips measured above.
 - **Checks:** `make test` (515 tests) and Pint on the changed backend files passed after these changes.
+
+## Excel by company blocks (SPEC 33)
+
+**Date:** 2026-12-03.
+
+**LibreOffice Calc checkpoint.** A `resumen` workbook was built by `ReportSummaryWorkbookBuilder` from QA data created inside a transaction on `tpvs_test` and rolled back (nothing stored). It was converted to PDF with LibreOffice Calc (Alpine `libreoffice-calc` and `font-carlito`, throwaway container from `spec32-libreoffice:local`) and compared with `docs/design/templates/ReportWorkbook.xlsx` rendered the same way. Not opened in Microsoft Excel.
+
+| Company | Data |
+| --- | --- |
+| `Big Toro QA33` | two records in the same week (`02 AL 08 DE NOVIEMBRE`, `8,628.10` and `11,391.87` at `8.00%`) and one week that crosses the year (`28 DE DICIEMBRE DE 2026 AL 03 DE ENERO DE 2027`, two movements) |
+| `EAGLERS QA33` | `26 DE OCTUBRE AL 01 DE NOVIEMBRE` at `8.00%` (crosses the month) and `09 AL 15 DE NOVIEMBRE` at `6.50%` |
+| `Zeta QA33` (second render) | the longest month names: `31 DE AGOSTO AL 06 DE SEPTIEMBRE`, `07 AL 13 DE SEPTIEMBRE`, `28 DE SEPTIEMBRE AL 04 DE OCTUBRE`, `30 DE NOVIEMBRE AL 06 DE DICIEMBRE`, `07 AL 13 DE DICIEMBRE` |
+
+- **Matches the template:** company name in bold with the blue `9DC3E6` fill and its own box, centered headers, an empty row under the header and before `TOTAL`, bold `TOTAL` amounts, a `medium` outline per block, one empty row between blocks, and `TOTAL GLOBAL` without borders. Amounts use the accounting format (`$` on the left, figures on the right).
+- **Values:** the two same-week records are two rows with the same label. Each row shows its own percentage (`8.00%`, `6.50%`). The block totals (`24,520.02 / 1,961.60 / 22,558.42` and `57,228.65 / 4,107.31 / 53,121.34`) and `TOTAL GLOBAL` (`81,748.67 / 6,068.91 / 75,679.76`) equal `ReportQuery::companies()` and `totals()`.
+- **First render:** no label was cut, but one-line labels such as `02 AL 08 DE NOVIEMBRE` got a two-line row, so the label sat high and the amounts low. The render showed that about 22 characters fit on one line of column A. **Fix:** `LABEL_CHARS_PER_LINE` 19 → 21.
+- **Second render:** one-line labels get one line. `26 DE OCTUBRE AL 01 DE NOVIEMBRE` takes two lines and the year-crossing label three, as estimated. No label is cut, including the `SEPTIEMBRE` and `DICIEMBRE` cases. `07 AL 13 DE SEPTIEMBRE` (22 characters) fits on one line but gets a two-line row; the estimate errs on the tall side.
+- **Known differences from the template, by design:** the `% COMISIÓN` column (the block is A–E instead of A–D), `COMISIÓN` with an accent, one blue fill for every company, and values instead of formulas.
+
+**Browser checkpoint.** Playwright MCP drove the local stack (Next.js dev server, BFF, Laravel) against the development data; no data was created. The passwords of `editor@test.com` and `viewer@test.com` in the development database did not match the seeder and were set to the seeder's `12345678`, with the user's approval. As in SPEC 26, Playwright clicks on the login and `Generar Excel` buttons did not register, so DOM clicks were used.
+
+- As `EDITOR` and as `VIEWER`, `/reports?year=2026&month=11` showed Ingreso `$1,055,098.63`, Comisión `$64,529.32`, and Retorno `$990,569.31`. `Generar Excel` sent `GET /api/documents/excel?year=2026&month=11` with no `format`, got `200`, downloaded `Reporte_2026_Mes_11.xlsx`, and showed `Se generó y descargó Reporte_2026_Mes_11.xlsx`.
+- Both files have one sheet, `Reporte`, with 8 company blocks, 57 rows, and no formulas. `TOTAL GLOBAL` is `1,055,098.63 / 64,529.32 / 990,569.31`, equal to the cards and to `ReportQuery::totals()` for the same filters.
+- No browser console errors.
+- **Checks:** `make test` (548 tests) and Pint on the changed backend files passed.

@@ -1,6 +1,6 @@
 # SPEC 33 — Formato de Excel por bloques de empresa
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 13, SPEC 24, SPEC 27
 > **Date:** 2026-12-02
 > **Objective:** Que `GET /api/documents/excel` entregue por defecto un Excel de una hoja con un bloque por empresa (una fila por registro, total por empresa y total global), siguiendo `docs/design/templates/ReportWorkbook.xlsx`, y conservar el Excel actual de cuatro hojas detrás de `format=detallado`.
@@ -176,25 +176,25 @@ Empresa `EAGLERS` con dos registros al `8.00%`: semana 2026-10-26 a 2026-11-01 c
 
 ## Acceptance criteria
 
-- [ ] `docs/design/templates/ReportWorkbook.xlsx` existe, `ejemplo1.xlsx` ya no está en la raíz y `docs/design/README.md` tiene su fila con SPEC 33.
-- [ ] `GET /api/documents/excel` sin `format` devuelve un `.xlsx` con una sola hoja, `Reporte`.
-- [ ] `format=resumen` devuelve lo mismo que sin `format`.
-- [ ] `format=detallado` devuelve las hojas `Resumen`, `Registros`, `Detalles` y `Efectivo` de SPEC 13, y `ReportWorkbookBuilder.php` y `ReportWorkbookBuilderTest.php` no tienen cambios en el diff.
-- [ ] `format` con un valor distinto de `resumen` o `detallado` devuelve `422`. `GET /api/reports` no cambia.
-- [ ] El nombre del archivo, el MIME y `Cache-Control: private, no-store` son iguales en los dos formatos y siguen la tabla de SPEC 13.
-- [ ] Hay un bloque por empresa con registros, ordenado por nombre. Cada bloque tiene el nombre, el encabezado `INGRESO | % COMISIÓN | COMISIÓN | RETORNO`, una fila vacía, una fila por registro, una fila vacía y `TOTAL`. Entre bloques queda una fila vacía.
-- [ ] Cada fila de registro tiene `shortWeekRange()` en A, el ingreso, el porcentaje del registro (`0.00%`), `records.commission` y `records.return_amount`.
-- [ ] Dos registros de la misma empresa y semana salen en dos filas.
-- [ ] `TOTAL` de cada bloque es igual a la empresa en `GET /api/reports`, y `TOTAL GLOBAL` es igual a `totals` en `GET /api/reports` con los mismos filtros.
-- [ ] Ninguna celda tiene fórmula. Los montos son numéricos y usan el formato contable del ejemplo.
-- [ ] El caso del ejemplo del SPEC se reproduce celda por celda.
-- [ ] Sin resultados, la respuesta es `200` y la hoja solo tiene `TOTAL GLOBAL` en `0`.
-- [ ] Solo entran registros `CONFIRMED`.
-- [ ] El nombre de la empresa va en negritas con relleno `9DC3E6`; el contorno de cada bloque y el recuadro del nombre usan borde `medium`.
-- [ ] `shortWeekRange()` devuelve `02 AL 08 DE NOVIEMBRE`, `26 DE OCTUBRE AL 01 DE NOVIEMBRE` y `28 DE DICIEMBRE DE 2026 AL 03 DE ENERO DE 2027` para los casos del SPEC.
-- [ ] No queda archivo temporal tras la respuesta ni tras un fallo, y no se escribe `History`.
-- [ ] `make test` y Pint pasan.
-- [ ] El checkpoint en LibreOffice Calc y en el navegador queda registrado en `docs/frontend/verification-log.md`.
+- [x] `docs/design/templates/ReportWorkbook.xlsx` existe, `ejemplo1.xlsx` ya no está en la raíz y `docs/design/README.md` tiene su fila con SPEC 33.
+- [x] `GET /api/documents/excel` sin `format` devuelve un `.xlsx` con una sola hoja, `Reporte`.
+- [x] `format=resumen` devuelve lo mismo que sin `format`.
+- [x] `format=detallado` devuelve las hojas `Resumen`, `Registros`, `Detalles` y `Efectivo` de SPEC 13, y `ReportWorkbookBuilder.php` y `ReportWorkbookBuilderTest.php` no tienen cambios en el diff.
+- [x] `format` con un valor distinto de `resumen` o `detallado` devuelve `422`. `GET /api/reports` no cambia.
+- [x] El nombre del archivo, el MIME y `Cache-Control: private, no-store` son iguales en los dos formatos y siguen la tabla de SPEC 13.
+- [x] Hay un bloque por empresa con registros, ordenado por nombre. Cada bloque tiene el nombre, el encabezado `INGRESO | % COMISIÓN | COMISIÓN | RETORNO`, una fila vacía, una fila por registro, una fila vacía y `TOTAL`. Entre bloques queda una fila vacía.
+- [x] Cada fila de registro tiene `shortWeekRange()` en A, el ingreso, el porcentaje del registro (`0.00%`), `records.commission` y `records.return_amount`.
+- [x] Dos registros de la misma empresa y semana salen en dos filas.
+- [x] `TOTAL` de cada bloque es igual a la empresa en `GET /api/reports`, y `TOTAL GLOBAL` es igual a `totals` en `GET /api/reports` con los mismos filtros.
+- [x] Ninguna celda tiene fórmula. Los montos son numéricos y usan el formato contable del ejemplo.
+- [x] El caso del ejemplo del SPEC se reproduce celda por celda.
+- [x] Sin resultados, la respuesta es `200` y la hoja solo tiene `TOTAL GLOBAL` en `0`.
+- [x] Solo entran registros `CONFIRMED`.
+- [x] El nombre de la empresa va en negritas con relleno `9DC3E6`; el contorno de cada bloque y el recuadro del nombre usan borde `medium`.
+- [x] `shortWeekRange()` devuelve `02 AL 08 DE NOVIEMBRE`, `26 DE OCTUBRE AL 01 DE NOVIEMBRE` y `28 DE DICIEMBRE DE 2026 AL 03 DE ENERO DE 2027` para los casos del SPEC.
+- [x] No queda archivo temporal tras la respuesta ni tras un fallo, y no se escribe `History`.
+- [x] `make test` y Pint pasan.
+- [x] El checkpoint en LibreOffice Calc y en el navegador queda registrado en `docs/frontend/verification-log.md`.
 
 ## Decisions
 
