@@ -119,13 +119,61 @@ class ReportSummaryWorkbookBuilderTest extends TestCase
                 (float) $companies[$name]['return_total'],
             ], $this->row($sheet, $totalRow), $name);
         }
+    }
 
-        $this->assertEqualsWithDelta(
-            $sheet->getCell('E4')->getValue() + $sheet->getCell('E5')->getValue(),
-            $sheet->getCell('E7')->getValue(),
-            0.0000001,
-            'The block TOTAL equals the sum of its rows.',
-        );
+    /**
+     * Every block TOTAL equals the sum of its rows in B, D, and E, and
+     * TOTAL GLOBAL equals the sum of the block totals. The incomes are chosen
+     * so that rounding the commission once per record (what Laravel stores)
+     * and once over the summed income give different cents.
+     */
+    public function test_totals_equal_the_sum_of_their_rows_to_the_cent(): void
+    {
+        $acme = Company::factory()->create(['name' => 'Acme']);
+        $zeta = Company::factory()->create(['name' => 'Zeta']);
+        // 0.10 at 5% is 0.005 → 0.01 per record: three rows add 0.03, while 5% of 0.30 would round to 0.02.
+        foreach ([36, 37, 38] as $week) {
+            $this->record($acme, ['commission_percentage' => '5.00', 'week' => $week], ['0.10']);
+        }
+        $this->record($acme, ['commission_percentage' => '6.50', 'week' => 39], ['25829.97', '0.05']);
+        $this->record($zeta, ['commission_percentage' => '8.00'], ['37121.16']);
+        $this->record($zeta, ['commission_percentage' => '8.00'], ['31398.68', '0.01']);
+        $this->record($zeta, ['commission_percentage' => '0.00', 'week' => 40], ['999.99']);
+
+        $sheet = $this->sheet(new ReportFilters(2026));
+        $blocks = $this->blocks($sheet);
+
+        $this->assertSame(['Acme', 'Zeta'], array_keys($blocks));
+        $this->assertSame([4, 3], array_map(static fn (array $block): int => count($block['rows']), array_values($blocks)));
+        foreach (array_slice($blocks['Acme']['rows'], 0, 3) as $row) {
+            $this->assertSame(1, $this->cents($sheet->getCell('D'.$row)->getValue()), "Acme row {$row}: 0.005 rounds half-up to 0.01");
+        }
+
+        $global = ['B' => 0, 'D' => 0, 'E' => 0];
+        foreach ($blocks as $name => $block) {
+            foreach (['B', 'D', 'E'] as $column) {
+                $rows = array_sum(array_map(fn (int $row): int => $this->cents($sheet->getCell($column.$row)->getValue()), $block['rows']));
+                $total = $this->cents($sheet->getCell($column.$block['total'])->getValue());
+
+                $this->assertSame($rows, $total, "{$name} {$column}");
+                $global[$column] += $total;
+            }
+            $this->assertNull($sheet->getCell('C'.$block['total'])->getValue(), "{$name} C");
+
+            foreach ($block['rows'] as $row) {
+                $this->assertSame(
+                    $this->cents($sheet->getCell('B'.$row)->getValue()) - $this->cents($sheet->getCell('D'.$row)->getValue()),
+                    $this->cents($sheet->getCell('E'.$row)->getValue()),
+                    "{$name} row {$row}: RETORNO = INGRESO - COMISIÓN",
+                );
+            }
+        }
+
+        $last = $sheet->getHighestRow();
+        $this->assertSame('TOTAL GLOBAL', $sheet->getCell('A'.$last)->getValue());
+        foreach (['B', 'D', 'E'] as $column) {
+            $this->assertSame($global[$column], $this->cents($sheet->getCell($column.$last)->getValue()), "TOTAL GLOBAL {$column}");
+        }
     }
 
     public function test_two_records_of_one_company_and_week_are_two_rows_with_the_same_label(): void
@@ -314,6 +362,40 @@ class ReportSummaryWorkbookBuilderTest extends TestCase
             static fn (string $column): mixed => $sheet->getCell($column.$row)->getValue(),
             ['A', 'B', 'C', 'D', 'E'],
         );
+    }
+
+    /**
+     * Read the blocks back from the sheet: a block starts at a filled company
+     * name, its record rows are the rows with a week label, and it ends at TOTAL.
+     *
+     * @return array<string, array{rows: list<int>, total: int}>
+     */
+    private function blocks(Worksheet $sheet): array
+    {
+        $blocks = [];
+        $current = null;
+
+        foreach (range(1, $sheet->getHighestRow()) as $row) {
+            $label = $sheet->getCell('A'.$row)->getValue();
+
+            if ($sheet->getStyle('A'.$row)->getFill()->getFillType() === Fill::FILL_SOLID) {
+                $current = (string) $label;
+                $blocks[$current] = ['rows' => [], 'total' => 0];
+            } elseif ($current !== null && $label === 'TOTAL') {
+                $blocks[$current]['total'] = $row;
+                $current = null;
+            } elseif ($current !== null && $label !== null) {
+                $blocks[$current]['rows'][] = $row;
+            }
+        }
+
+        return $blocks;
+    }
+
+    /** Amounts compared in integer cents, so float noise cannot hide or invent a difference. */
+    private function cents(mixed $value): int
+    {
+        return (int) round(((float) $value) * 100);
     }
 
     private function format(Worksheet $sheet, string $coordinate): string

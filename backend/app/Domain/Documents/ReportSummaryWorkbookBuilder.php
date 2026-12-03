@@ -41,7 +41,7 @@ class ReportSummaryWorkbookBuilder
     private const AMOUNT_WIDTH = 12.66;
 
     /** Characters of an uppercase week label that fit on one line of column A. */
-    private const LABEL_CHARS_PER_LINE = 19;
+    private const LABEL_CHARS_PER_LINE = 21;
 
     private const LINE_HEIGHT = 14.4;
 
