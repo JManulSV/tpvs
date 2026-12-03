@@ -178,7 +178,7 @@ Sign in through the browser and verify:
 1. As `EDITOR`, open `/reports` and confirm the year defaults to the current year, the totals equal the SQL sum of `CONFIRMED` details, the `Por empresa` table agrees, and non-confirmed Records are absent.
 2. Open `/reports?year={y}&month={m}` and confirm a week is counted in the month of its `week_end_date`.
 3. Click `Generar Excel` and confirm the request is `GET /api/documents/excel` with only the four filters (no `page`, no `per_page`) and the file is named `Reporte_{year}_Mes_{mm}.xlsx`.
-4. Compare the four sheets (`Resumen`, `Registros`, `Detalles`, `Efectivo`) with SQL: totals, one row per Record, one row per movement, denominations, `Total efectivo`, and `Desactualizada`.
+4. Since SPEC 33 the button downloads the one-sheet `resumen` format; compare its block `TOTAL` rows and `TOTAL GLOBAL` with the `Por empresa` table and the cards. Request the same filters with `format=detallado` and compare the four sheets (`Resumen`, `Registros`, `Detalles`, `Efectivo`) with SQL: totals, one row per Record, one row per movement, denominations, `Total efectivo`, and `Desactualizada`.
 5. As `VIEWER`, confirm the same totals and that the export is allowed.
 6. Send invalid filters with `Accept: application/json` (no `year`, `per_page=101`, `month=13`, `year=abc`) and confirm `422` with field messages.
 7. Check the browser console for unexpected JavaScript exceptions.

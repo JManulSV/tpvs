@@ -74,6 +74,28 @@ class SpanishDateFormatterTest extends TestCase
         $this->assertSame('29 DE DICIEMBRE DE 2025 AL 04 DE ENERO DE 2026', $range);
     }
 
+    /** @return array<string, array{string, string, string}> */
+    public static function shortWeekRanges(): array
+    {
+        return [
+            'same month' => ['2026-11-02', '2026-11-08', '02 AL 08 DE NOVIEMBRE'],
+            'across months' => ['2026-10-26', '2026-11-01', '26 DE OCTUBRE AL 01 DE NOVIEMBRE'],
+            'across years' => ['2026-12-28', '2027-01-03', '28 DE DICIEMBRE DE 2026 AL 03 DE ENERO DE 2027'],
+            'two digit days' => ['2026-06-01', '2026-06-07', '01 AL 07 DE JUNIO'],
+        ];
+    }
+
+    #[DataProvider('shortWeekRanges')]
+    public function test_short_week_range_omits_repeated_month_and_year(string $start, string $end, string $expected): void
+    {
+        $range = (new SpanishDateFormatter)->shortWeekRange(
+            CarbonImmutable::parse($start),
+            CarbonImmutable::parse($end),
+        );
+
+        $this->assertSame($expected, $range);
+    }
+
     public function test_output_does_not_depend_on_the_carbon_locale(): void
     {
         CarbonImmutable::setLocale('en');
@@ -85,6 +107,10 @@ class SpanishDateFormatterTest extends TestCase
         $this->assertSame(
             '07 DE SEPTIEMBRE AL 13 DE SEPTIEMBRE DE 2026',
             (new SpanishDateFormatter)->weekRange(CarbonImmutable::parse('2026-09-07'), CarbonImmutable::parse('2026-09-13')),
+        );
+        $this->assertSame(
+            '26 DE OCTUBRE AL 01 DE NOVIEMBRE',
+            (new SpanishDateFormatter)->shortWeekRange(CarbonImmutable::parse('2026-10-26'), CarbonImmutable::parse('2026-11-01')),
         );
     }
 }

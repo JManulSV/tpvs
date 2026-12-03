@@ -32,12 +32,16 @@ class ReportExcelApiTest extends TestCase
         $this->getJson('/api/documents/excel?year=2026')->assertUnauthorized();
     }
 
-    public function test_editors_and_viewers_download_a_workbook_with_private_headers(): void
+    /**
+     * @param  list<string>  $sheets
+     */
+    #[DataProvider('formats')]
+    public function test_editors_and_viewers_download_a_workbook_with_private_headers(string $query, array $sheets): void
     {
         $this->record(Company::factory()->create(['name' => 'Acme']), [], ['100.00']);
 
         foreach ([UserRole::EDITOR, UserRole::VIEWER] as $role) {
-            $response = $this->actingAs($this->user($role), 'web')->get('/api/documents/excel?year=2026&week=38');
+            $response = $this->actingAs($this->user($role), 'web')->get('/api/documents/excel?year=2026&week=38'.$query);
 
             $response->assertOk();
             $this->assertSame(self::XLSX_MIME, $response->headers->get('Content-Type'));
@@ -49,11 +53,73 @@ class ReportExcelApiTest extends TestCase
             $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
             $this->assertStringNotContainsString('public', $response->headers->get('Cache-Control'));
 
+            $this->assertSame($sheets, $this->spreadsheet($response)->getSheetNames());
+        }
+    }
+
+    /**
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function formats(): array
+    {
+        return [
+            'no format' => ['', ['Reporte']],
+            'resumen' => ['&format=resumen', ['Reporte']],
+            'detallado' => ['&format=detallado', ['Resumen', 'Registros', 'Detalles', 'Efectivo']],
+        ];
+    }
+
+    public function test_resumen_returns_the_same_workbook_as_no_format(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $this->record($company, ['week' => 1], ['100.00']);
+        $this->record($company, ['week' => 2], ['200.00', '50.00']);
+
+        $this->actingAs($this->user(), 'web');
+
+        $this->assertSame(
+            $this->spreadsheet($this->get('/api/documents/excel?year=2026'))->getActiveSheet()->toArray(),
+            $this->spreadsheet($this->get('/api/documents/excel?year=2026&format=resumen'))->getActiveSheet()->toArray(),
+        );
+    }
+
+    public function test_the_summary_totals_match_the_report_and_only_include_confirmed_records(): void
+    {
+        $acme = Company::factory()->create(['name' => 'Acme']);
+        $zeta = Company::factory()->create(['name' => 'Zeta']);
+        $this->record($acme, ['week' => 1], ['100.00']);
+        $this->record($zeta, ['week' => 2, 'commission_percentage' => '6.50'], ['200.00', '50.05']);
+        foreach (RecordStatus::cases() as $status) {
+            if ($status !== RecordStatus::CONFIRMED) {
+                $this->record($acme, ['status' => $status], ['9999.00']);
+            }
+        }
+
+        $this->actingAs($this->user(), 'web');
+
+        $report = $this->getJson('/api/reports?year=2026')->assertOk()->json('data');
+        $sheet = $this->spreadsheet($this->get('/api/documents/excel?year=2026'))->getSheetByName('Reporte');
+
+        // Acme: rows 1-6 (one record), empty row 7, Zeta: rows 8-13, empty row 14, TOTAL GLOBAL row 15.
+        foreach ([6 => $report['companies'][0], 13 => $report['companies'][1], 15 => $report['totals']] as $row => $expected) {
             $this->assertSame(
-                ['Resumen', 'Registros', 'Detalles', 'Efectivo'],
-                $this->spreadsheet($response)->getSheetNames(),
+                [(float) $expected['income_total'], (float) $expected['commission_total'], (float) $expected['return_total']],
+                [$sheet->getCell('B'.$row)->getValue(), $sheet->getCell('D'.$row)->getValue(), $sheet->getCell('E'.$row)->getValue()],
+                "Row {$row}",
             );
         }
+        $this->assertSame(['TOTAL', 'TOTAL', 'TOTAL GLOBAL'], [$sheet->getCell('A6')->getValue(), $sheet->getCell('A13')->getValue(), $sheet->getCell('A15')->getValue()]);
+        $this->assertSame(15, $sheet->getHighestRow());
+    }
+
+    public function test_an_empty_summary_has_only_a_zero_global_total(): void
+    {
+        $response = $this->actingAs($this->user(), 'web')->get('/api/documents/excel?year=2026');
+
+        $response->assertOk();
+        $sheet = $this->spreadsheet($response)->getSheetByName('Reporte');
+        $this->assertSame(1, $sheet->getHighestRow());
+        $this->assertSame(['TOTAL GLOBAL', 0.0, null, 0.0, 0.0], $sheet->rangeToArray('A1:E1', null, false, false)[0]);
     }
 
     /**
@@ -88,6 +154,19 @@ class ReportExcelApiTest extends TestCase
         ];
     }
 
+    public function test_both_formats_share_the_file_name(): void
+    {
+        $this->actingAs($this->user(), 'web');
+
+        foreach (['', '&format=resumen', '&format=detallado'] as $format) {
+            $this->assertStringContainsString(
+                'filename=Reporte_2026_Mes_09.xlsx',
+                $this->get('/api/documents/excel?year=2026&month=9'.$format)->assertOk()->headers->get('Content-Disposition'),
+                $format,
+            );
+        }
+    }
+
     public function test_the_file_name_never_includes_the_company_name(): void
     {
         $company = Company::factory()->create(['name' => 'Secreta SA']);
@@ -98,7 +177,7 @@ class ReportExcelApiTest extends TestCase
         $this->assertStringNotContainsString('Secreta', $response->headers->get('Content-Disposition'));
     }
 
-    public function test_the_export_matches_the_report_totals_and_only_includes_confirmed_records(): void
+    public function test_the_detailed_export_matches_the_report_totals_and_only_includes_confirmed_records(): void
     {
         $company = Company::factory()->create(['name' => 'Acme']);
         $this->record($company, ['week' => 1], ['100.00']);
@@ -112,7 +191,7 @@ class ReportExcelApiTest extends TestCase
         $this->actingAs($this->user(), 'web');
 
         $totals = $this->getJson('/api/reports?year=2026')->assertOk()->json('data.totals');
-        $spreadsheet = $this->spreadsheet($this->get('/api/documents/excel?year=2026'));
+        $spreadsheet = $this->spreadsheet($this->get('/api/documents/excel?year=2026&format=detallado'));
 
         $summary = $spreadsheet->getSheetByName('Resumen');
         $this->assertSame(
@@ -131,16 +210,16 @@ class ReportExcelApiTest extends TestCase
         }
 
         $spreadsheet = $this->spreadsheet(
-            $this->actingAs($this->user(), 'web')->get('/api/documents/excel?year=2026&per_page=1&page=3'),
+            $this->actingAs($this->user(), 'web')->get('/api/documents/excel?year=2026&per_page=1&page=3&format=detallado'),
         );
 
         $this->assertSame(4, $spreadsheet->getSheetByName('Registros')->getHighestRow() - 1);
     }
 
-    public function test_an_empty_result_downloads_a_workbook_with_four_sheets_and_zero_totals(): void
+    public function test_an_empty_detailed_result_downloads_a_workbook_with_four_sheets_and_zero_totals(): void
     {
         $spreadsheet = $this->spreadsheet(
-            $this->actingAs($this->user(), 'web')->get('/api/documents/excel?year=2026'),
+            $this->actingAs($this->user(), 'web')->get('/api/documents/excel?year=2026&format=detallado'),
         );
 
         $this->assertSame(['Resumen', 'Registros', 'Detalles', 'Efectivo'], $spreadsheet->getSheetNames());
@@ -173,6 +252,8 @@ class ReportExcelApiTest extends TestCase
             'month out of range' => [['year' => 2026, 'month' => 13], 'month'],
             'week out of range' => [['year' => 2026, 'week' => 54], 'week'],
             'per page too large' => [['year' => 2026, 'per_page' => 101], 'per_page'],
+            'unknown format' => [['year' => 2026, 'format' => 'otro'], 'format'],
+            'uppercase format' => [['year' => 2026, 'format' => 'RESUMEN'], 'format'],
         ];
     }
 
@@ -199,11 +280,15 @@ class ReportExcelApiTest extends TestCase
             $mock->shouldReceive('export')->andThrow(new RuntimeException('secret internal detail'));
         });
 
-        $response = $this->actingAs($this->user(), 'web')->getJson('/api/documents/excel?year=2026');
+        $this->actingAs($this->user(), 'web');
 
-        $response->assertStatus(500)->assertExactJson(['message' => 'The Excel report could not be generated.']);
-        $this->assertStringNotContainsString('secret internal detail', $response->getContent());
-        $this->assertSame($before, $this->temporaryWorkbooks());
+        foreach (['', '&format=detallado'] as $format) {
+            $response = $this->getJson('/api/documents/excel?year=2026'.$format);
+
+            $response->assertStatus(500)->assertExactJson(['message' => 'The Excel report could not be generated.']);
+            $this->assertStringNotContainsString('secret internal detail', $response->getContent());
+            $this->assertSame($before, $this->temporaryWorkbooks(), $format);
+        }
     }
 
     public function test_exporting_changes_no_data_and_writes_no_history(): void
@@ -219,6 +304,14 @@ class ReportExcelApiTest extends TestCase
         $this->assertSame($events, HistoryEvent::query()->count());
         $this->assertSame($changes, HistoryChange::query()->count());
         $this->assertSame($snapshot, json_encode(Record::query()->get()->toArray()));
+    }
+
+    public function test_the_reports_endpoint_does_not_validate_format(): void
+    {
+        $this->actingAs($this->user(), 'web')
+            ->getJson('/api/reports?year=2026&format=otro')
+            ->assertOk()
+            ->assertJsonMissingPath('data.filters.format');
     }
 
     public function test_the_export_needs_no_csrf_token_because_it_only_reads(): void

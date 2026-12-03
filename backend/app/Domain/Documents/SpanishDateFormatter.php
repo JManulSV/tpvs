@@ -34,6 +34,25 @@ class SpanishDateFormatter
         return $startText.' AL '.$this->dayMonthYear($end);
     }
 
+    /**
+     * Week label for the summary Excel. Examples: "02 AL 08 DE NOVIEMBRE",
+     * "26 DE OCTUBRE AL 01 DE NOVIEMBRE" and
+     * "28 DE DICIEMBRE DE 2026 AL 03 DE ENERO DE 2027". The year appears
+     * only when the week crosses into another year.
+     */
+    public function shortWeekRange(CarbonInterface $start, CarbonInterface $end): string
+    {
+        if ($start->year !== $end->year) {
+            return $this->dayMonthYear($start).' AL '.$this->dayMonthYear($end);
+        }
+
+        $startText = $start->month === $end->month
+            ? $start->format('d')
+            : $this->dayAndMonth($start);
+
+        return $startText.' AL '.$this->dayAndMonth($end);
+    }
+
     private function dayMonthYear(CarbonInterface $date): string
     {
         return $this->dayAndMonth($date).' DE '.$date->year;

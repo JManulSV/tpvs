@@ -372,13 +372,9 @@ Never include:
 
 ## 13. Excel
 
-The generated report contains:
+`Generar Excel` downloads `Reporte_Semana_38_2026.xlsx` in the `resumen` format (SPEC 33): one sheet, `Reporte`, with a block per company and a `TOTAL GLOBAL` row.
 
-- `Reporte_Semana_38_2026.xlsx`
-- Sheet 1 - Summary
-- Sheet 2 - Records
-- Sheet 3 - Details
-- Sheet 4 - Cash
+The four-sheet workbook of SPEC 13 (Summary, Records, Details, Cash) is available only through the API with `format=detallado`; the screen has no format selector.
 
 There is no AI extraction sheet.
 

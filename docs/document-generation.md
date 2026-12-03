@@ -10,12 +10,19 @@ This document defines what each document contains and the business rules for gen
 
 ## 2. Excel Report
 
-The Excel file is generated on demand from the same query that feeds the reports screen. It is defined by SPEC 13 and built with `phpoffice/phpspreadsheet`; the sheet and file names are in Spanish.
+The Excel file is generated on demand from the same query that feeds the reports screen. It is built with `phpoffice/phpspreadsheet`; the sheet and file names are in Spanish. It has two formats, chosen with the optional `format` parameter:
+
+| `format` | Workbook | Defined by |
+| --- | --- | --- |
+| `resumen` (default) | One sheet, `Reporte`, with a block per company. | SPEC 33 |
+| `detallado` | Four sheets: `Resumen`, `Registros`, `Detalles`, `Efectivo`. | SPEC 13 |
+
+Any other `format` value returns `422`. The reports screen does not send `format`, so it downloads `resumen`.
 
 Endpoint:
 
 ```text
-GET /api/documents/excel?year=2026&month=9&week=38&company_id=7
+GET /api/documents/excel?year=2026&month=9&week=38&company_id=7&format=resumen
 ```
 
 Rules:
@@ -28,13 +35,40 @@ Rules:
 - PostgreSQL is the source of truth. Totals use decimal arithmetic and are converted to numbers only when a cell is written.
 - The Excel is not stored.
 - Exporting does not write history.
-- An empty result still returns a workbook with the four sheets and headers; `Resumen` shows only the `TOTAL` row at `0.00`.
+- No cell holds a formula; every value is the one stored or totaled by Laravel.
 
 Order: companies by name; records by company name, `year`, `week`, `week_start_date`, and `id`; movements follow their record, then `RecordDetail.order`.
 
-Amounts are numeric cells formatted `$#,##0.00`; dates are date cells formatted `dd/mm/yyyy`. Headers are in the first row of every sheet.
+### Format `resumen` (SPEC 33)
 
-### Excel Sheets
+Reference layout: [`design/templates/ReportWorkbook.xlsx`](design/templates/ReportWorkbook.xlsx). It differs from the template in three ways: the percentage is a `% COMISIÓN` column per row (not in the header), there is one row per record (two records of a company in the same week are two rows with the same label), and cells hold values instead of formulas.
+
+One sheet, `Reporte`, in Calibri 11. Column A is `21.44` wide with wrapped text; columns B–E are `12.66`.
+
+One block per company with records, in name order, with one empty row between blocks:
+
+| Row | A | B | C | D | E |
+| --- | --- | --- | --- | --- | --- |
+| `n` | Company name | | | | |
+| `n+1` | | `INGRESO` | `% COMISIÓN` | `COMISIÓN` | `RETORNO` |
+| `n+2` | _(empty)_ | | | | |
+| `n+3…` | Week label | `income_total` | `commission_percentage` | `commission` | `return_amount` |
+| next | _(empty)_ | | | | |
+| next | `TOTAL` | Σ income | _(empty)_ | Σ commission | Σ return |
+
+- The week label comes from `SpanishDateFormatter::shortWeekRange()`: `02 AL 08 DE NOVIEMBRE` within a month, `26 DE OCTUBRE AL 01 DE NOVIEMBRE` across months, and `28 DE DICIEMBRE DE 2026 AL 03 DE ENERO DE 2027` across years. It is vertically centered, and the row height is set from the lines the label takes (`14.4` pt per line), because Excel does not grow wrapped rows when it opens a file.
+- The company name is written as stored, bold, with a solid `9DC3E6` fill and a `medium` box. Headers are centered.
+- Each block `TOTAL` comes from the company row of `GET /api/reports` (`companies`); B, D, and E are bold.
+- A `medium` black outline surrounds `A{n}:E{TOTAL}`. There are no inner borders.
+- After the last block, one empty row and `TOTAL GLOBAL` (bold) with the `totals` of `GET /api/reports` in B, D, and E. It has no borders.
+- Amounts use the template's accounting format `_-"$"* #,##0.00_-;\-"$"* #,##0.00_-;_-"$"* "-"??_-;_-@_-` (zero shows as `$ -`). `% COMISIÓN` stores `commission_percentage / 100` with format `0.00%` (`8.00` shows `8.00%`).
+- An empty result has only the `TOTAL GLOBAL` row, in row 1, with the three amounts at `0`.
+
+### Format `detallado` (SPEC 13)
+
+The four-sheet workbook. An empty result still returns the four sheets and headers; `Resumen` shows only the `TOTAL` row at `0.00`.
+
+Amounts are numeric cells formatted `$#,##0.00`; dates are date cells formatted `dd/mm/yyyy`. Headers are in the first row of every sheet.
 
 #### 1. `Resumen`
 
@@ -95,7 +129,7 @@ There is no AI extraction sheet.
 | `year` + `week` (with or without `month`) | `Reporte_Semana_38_2026.xlsx` |
 | Any of the above + `company_id` | `_Empresa_{id}` is added before `.xlsx` |
 
-Company names are never used in the file name. The response carries `Content-Disposition: attachment` and `Cache-Control: private, no-store`.
+Both formats use the same file name. Company names are never used in the file name. The response carries `Content-Disposition: attachment` and `Cache-Control: private, no-store`.
 
 ## 3. Word Delivery Document
 
