@@ -201,3 +201,17 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - Both files have one sheet, `Reporte`, with 8 company blocks, 57 rows, and no formulas. `TOTAL GLOBAL` is `1,055,098.63 / 64,529.32 / 990,569.31`, equal to the cards and to `ReportQuery::totals()` for the same filters.
 - No browser console errors.
 - **Checks:** `make test` (548 tests) and Pint on the changed backend files passed.
+
+## Statement amount: return total with cents (SPEC 34)
+
+**Date:** 2026-12-03. Visual checkpoint of the Word receipt, without the browser. Two `.docx` were built by `DeliveryDocumentBuilder` from in-memory models (no database writes), with a synthetic 1600×700 image, delivery date 2026-12-01 and week 16–22 November 2026. They were converted to PDF with LibreOffice Writer (throwaway container from `spec32-libreoffice:local`, Carlito for Calibri). Not opened in Microsoft Word.
+
+| Case | Data | Statement | Pages |
+| --- | --- | --- | --- |
+| PDF reference case | transfer `2,600.00`, cash `2,614.91` (`0.80% · $21.09`), 5 × `$500` + 1 × `$200`, document amount `2,614.00`, change `$86.00` | `$5,214.91 (CINCO MIL DOSCIENTOS CATORCE PESOS 91/100 M.N.)` | 1 |
+| User's example (cents) | all cash `26,700.21`, 26 × `$1,000` + 1 × `$500` + 1 × `$200` + 1 × `$1`, document amount `26,701.00` | `$26,700.21 (VEINTISÉIS MIL SETECIENTOS PESOS 21/100 M.N.)` | 1 |
+
+- **Statement = TOTAL row:** in both cases the amount in the statement equals the RETORNO cell of the `TOTAL` row (`$5,214.91`, `$26,700.21`), and the cents in words match the cents in figures.
+- **Document amount unchanged:** «IMPORTE DE ENTREGA» still shows the selected amount (`$2,614.00`, `$26,701.00`), «Total en efectivo» the breakdown (`$2,700.00`, `$26,701.00`), and the change card `$86.00` only in the PDF case. The statement and the card differ by design.
+- **Layout:** both on one Letter page, signatures at the bottom in the footer; the longer amount in words wraps to three lines without pushing the page.
+- **Checks:** `make test` (550 tests) and Pint on the changed backend files passed.

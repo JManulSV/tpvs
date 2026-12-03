@@ -188,7 +188,7 @@ The document follows the layout of [`design/templates/DeliveryReceipt.pdf`](desi
 
 The document includes, in this order:
 - header: «RECIBO DE ENTREGA», «Uso de terminal bancaria», the delivery date, and `Guadalajara, Jalisco`, over a thick black line;
-- the statement: delivering person's name, the amount received (`transfer_amount` plus the selected document amount, SPEC 28) in digits and words, and the week;
+- the statement: delivering person's name, the amount received (the RETURN total: `transfer_amount` plus `cash_amount`, with its cents, SPEC 34) in digits and words, and the week;
 - original received image, in a grey panel;
 - «FORMA DE ENTREGA»: the split table `TIPO | SOLICITADO | COMISIÓN | RETORNO` with a `TOTAL` row;
 - «DESGLOSE DE EFECTIVO», always (in zeros when everything goes by transfer): the denomination table on the left, and on the right the cards «Total en efectivo», «IMPORTE DE ENTREGA», and, when the excess exceeds `$1.00` and was declared, «Cambio que dará el cliente»;
@@ -232,7 +232,7 @@ Uso de terminal bancaria                                      Guadalajara, Jalis
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Mediante la presente hago constar que recibí por parte del C. TEST EDITOR, la
-cantidad de $5,214.00 (CINCO MIL DOSCIENTOS CATORCE PESOS 00/100 M.N.) por
+cantidad de $5,214.91 (CINCO MIL DOSCIENTOS CATORCE PESOS 91/100 M.N.) por
 concepto del uso de la terminal bancaria, correspondiente a la semana del
 16 DE NOVIEMBRE AL 22 DE NOVIEMBRE DE 2026.
 
@@ -272,13 +272,13 @@ concepto del uso de la terminal bancaria, correspondiente a la semana del
 | Header | «RECIBO DE ENTREGA», «Uso de terminal bancaria»; `Delivery.delivery_date` and the fixed text `Guadalajara, Jalisco` | `SpanishDateFormatter::longDate()`: `Martes 01 de diciembre de 2026` (capitalized weekday, lowercase month) |
 | `C. {name}` | `Delivery.delivered_by_name` | Uppercase, bold |
 | Official return used for staleness | Current Record return total (equal to `prepared_return_amount`) | Persisted and not adjusted |
-| Amount received | `transfer_amount` + valid `document_return_amount` selected by the Editor (SPEC 28) | Transfer `$2,600.00` + document `$2,614.00` = `$5,214.00`; all transfer of `200.00`: `$200.00`. Bold |
+| Amount received | `transfer_amount` + `cash_amount`, the same value as the RETORNO cell of the `TOTAL` row (SPEC 34). The selected `document_return_amount` is not used here | Transfer `$2,600.00` + cash `$2,614.91` = `$5,214.91`; all transfer of `200.00`: `$200.00`. Bold |
 | Amount in words | `MoneyToWordsService` applied to that sum | `CINCO MIL DOSCIENTOS CATORCE PESOS 00/100 M.N.`, in parentheses, bold with the amount |
 | Concept | Fixed text | `uso de la terminal bancaria` |
 | Week | `Record.week_start_date`, `week_end_date`, `year` | `16 DE NOVIEMBRE AL 22 DE NOVIEMBRE DE 2026`; when start and end years differ: `29 DE DICIEMBRE DE 2025 AL 04 DE ENERO DE 2026`. Bold, followed by a period |
 | Image | The Record's `Image` | In a full-width `F2F2F2` panel, centered and scaled proportionally to fit a `300 × 160 pt` box (SPEC 29; it is never enlarged, so small images keep their size); WebP is converted to a temporary PNG |
 | Split table (SPEC 28, SPEC 32) | Under «FORMA DE ENTREGA», always two rows and `TOTAL` | `Transferencia` · `transfer_amount` · `$0.00` · `transfer_amount`; `Efectivo` · `requested_cash_amount` · `{cash_commission_percentage}% · {cash_commission}` · `cash_amount`; `TOTAL` · sum of SOLICITADO · `cash_commission` · sum of RETORNO. SOLICITADO is the base before the extra commission (`SOLICITADO − COMISIÓN = RETORNO`). «COMISIÓN» shows only the extra commission; the base commission is already in the official return. Only RETORNO and the `TOTAL` row are bold |
-| `TOTAL` row | Sum of each column with `Money` (BCMath) | The RETORNO total uses `cash_amount`, so it can differ from the statement, which uses the rounded document amount: `$5,214.91` vs `$5,214.00` |
+| `TOTAL` row | Sum of each column with `Money` (BCMath) | The RETORNO total uses `cash_amount` and is the amount of the statement (`$5,214.91`). It can differ from «IMPORTE DE ENTREGA», which shows the rounded document amount (`$2,614.00`) |
 | Denomination table | Always. All 11 official denominations, highest first | `$1,000` … `$0.50`; integer quantity, `0` when absent; row total `$0.00` |
 | Cards | «Total en efectivo» (gross denomination sum), «IMPORTE DE ENTREGA» (selected document amount), and «Cambio que dará el cliente» when applicable | `$2,700.00`, `$2,614.00`, `$86.00` |
 | Signatures | `ENTREGA` / `RECIBE` over a solid line, in the page footer on every receipt (SPEC 29) so they stay at the bottom of the sheet, with or without cash. The bottom margin is `2835` twips to reserve their space; the other margins stay `1134` | `delivered_by_name` in uppercase under ENTREGA; `received_by_name` in uppercase under RECIBE, or «Nombre y firma» in grey when it is empty or blank |
@@ -315,7 +315,7 @@ The backend generates it through a deterministic service:
 
 AI is not used to convert money into words.
 
-The format is `{INTEGER IN WORDS} PESOS {CC}/100 M.N.` in uppercase Spanish with accents, using integer-cent arithmetic on `transfer_amount + document_return_amount`. Examples: `UN PESO 00/100 M.N.`, `CERO PESOS 00/100 M.N.`, `MIL PESOS 00/100 M.N.`, `VEINTIÚN PESOS 00/100 M.N.`, `UN MILLÓN DE PESOS 00/100 M.N.`. The supported range is `0.00` to `9,999,999,999.99`.
+The format is `{INTEGER IN WORDS} PESOS {CC}/100 M.N.` in uppercase Spanish with accents, using integer-cent arithmetic on `transfer_amount + cash_amount` (SPEC 34; before it, `transfer_amount + document_return_amount`, whose rounding left the cents almost always at `00`). Examples: `UN PESO 00/100 M.N.`, `CERO PESOS 00/100 M.N.`, `MIL PESOS 00/100 M.N.`, `VEINTIÚN PESOS 00/100 M.N.`, `UN MILLÓN DE PESOS 00/100 M.N.`. The supported range is `0.00` to `9,999,999,999.99`.
 
 ### History
 
