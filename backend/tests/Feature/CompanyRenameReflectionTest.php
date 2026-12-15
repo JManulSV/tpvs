@@ -8,6 +8,8 @@ use App\Models\HistoryChange;
 use App\Models\HistoryEvent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\Support\Concerns\CreatesConfirmedRecords;
 use Tests\TestCase;
 
@@ -61,5 +63,46 @@ class CompanyRenameReflectionTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['field_name' => 'company', 'new_value' => 'Acme'])
             ->assertJsonMissing(['new_value' => 'Acme S.A.']);
+    }
+
+    public function test_the_excel_export_shows_the_new_company_name_and_not_the_old_one(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $this->record($company, [
+            'week' => 38,
+            'week_start_date' => '2026-09-07',
+            'week_end_date' => '2026-09-13',
+            'commission_percentage' => '2.00',
+        ], ['10000.00']);
+
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->getKey(), ['name' => 'Acme S.A.'])
+            ->assertOk();
+
+        $values = $this->cellValues($this->actingAs($editor, 'web')
+            ->get('/api/documents/excel?year=2026&month=9'));
+
+        $this->assertContains('Acme S.A.', $values);
+        $this->assertNotContains('Acme', $values);
+    }
+
+    /** @return list<mixed> */
+    private function cellValues(TestResponse $response): array
+    {
+        $path = tempnam(sys_get_temp_dir(), 'test-xlsx-');
+        file_put_contents($path, $response->streamedContent());
+
+        try {
+            $spreadsheet = IOFactory::load($path);
+        } finally {
+            @unlink($path);
+        }
+
+        return array_merge(...array_map(
+            static fn (array $row): array => array_values($row),
+            $spreadsheet->getActiveSheet()->toArray(),
+        ));
     }
 }

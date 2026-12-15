@@ -221,6 +221,43 @@ class CompanyDeletionTest extends TestCase
 
     public function test_pending_image_job_of_a_deleted_company_finishes_quietly_without_calling_the_provider(): void
     {
+        $this->assertAiJobOfDeletedCompanyFinishesQuietly(AiProcessingStatus::PENDING);
+    }
+
+    public function test_processing_image_job_of_a_deleted_company_finishes_quietly_without_calling_the_provider(): void
+    {
+        $this->assertAiJobOfDeletedCompanyFinishesQuietly(AiProcessingStatus::PROCESSING);
+    }
+
+    public function test_deleted_company_disappears_from_records_and_dashboard(): void
+    {
+        Storage::fake('record_images');
+
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $deleted = Company::factory()->create(['name' => 'Borrada Zeta']);
+        $kept = Company::factory()->create(['name' => 'Conservada Beta']);
+        Record::factory()->for($deleted)->create(['status' => RecordStatus::CONFIRMED]);
+        Record::factory()->for($kept)->create(['status' => RecordStatus::CONFIRMED]);
+
+        $this->actingAs($editor, 'web')
+            ->deleteJson('/api/companies/'.$deleted->id, ['confirm_name' => 'Borrada Zeta'])
+            ->assertNoContent();
+
+        // Positive control: the kept company is visible, so the endpoint really returned data.
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/records')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Conservada Beta'])
+            ->assertDontSee('Borrada Zeta');
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertDontSee('Borrada Zeta');
+    }
+
+    private function assertAiJobOfDeletedCompanyFinishesQuietly(AiProcessingStatus $status): void
+    {
         Storage::fake('record_images');
         Storage::disk('record_images')->put('pending.png', 'image-bytes');
 
@@ -231,7 +268,7 @@ class CompanyDeletionTest extends TestCase
         ]);
         $image = Image::factory()->for($record, 'record')->create(['file_path' => 'pending.png']);
         $processing = AiProcessing::factory()->for($image, 'image')->create([
-            'status' => AiProcessingStatus::PENDING,
+            'status' => $status,
             'result' => null,
             'error_message' => null,
             'started_at' => null,

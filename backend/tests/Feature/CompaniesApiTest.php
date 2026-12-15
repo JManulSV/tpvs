@@ -345,4 +345,11 @@ class CompaniesApiTest extends TestCase
             ->getJson('/api/companies/999999/deletion-impact')
             ->assertNotFound();
     }
+
+    public function test_deletion_impact_requires_authentication(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+
+        $this->getJson('/api/companies/'.$company->id.'/deletion-impact')->assertUnauthorized();
+    }
 }
