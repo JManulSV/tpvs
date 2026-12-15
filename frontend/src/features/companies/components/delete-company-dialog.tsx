@@ -92,7 +92,7 @@ export function DeleteCompanyDialog({ company, open, onOpenChange, onDeleted, op
  * Dialog body. It mounts only while the dialog is open, so the impact query and the typed
  * confirmation restart on every opening.
  */
-function DeleteCompanyContent({
+export function DeleteCompanyContent({
   company,
   inputRef,
   isSubmitting,
