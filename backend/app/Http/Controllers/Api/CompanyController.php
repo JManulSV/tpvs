@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Companies\Actions\DeleteCompany;
 use App\Domain\Companies\CompanyDeletionImpact;
 use App\Enums\RecordStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Companies\DeleteCompanyRequest;
 use App\Http\Requests\Companies\IndexCompaniesRequest;
 use App\Http\Requests\Companies\StoreCompanyRequest;
 use App\Http\Requests\Companies\UpdateCompanyRequest;
@@ -12,6 +14,7 @@ use App\Http\Resources\CompanyResource;
 use App\Models\Company;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
 class CompanyController extends Controller
@@ -95,6 +98,13 @@ class CompanyController extends Controller
                 'history_events_count' => $counts['history_events_count'],
             ],
         ]);
+    }
+
+    public function destroy(DeleteCompanyRequest $request, Company $company, DeleteCompany $deleteCompany): Response
+    {
+        $deleteCompany->handle($company, $request->user()->id);
+
+        return response()->noContent();
     }
 
     private function duplicateNameResponse(): JsonResponse
