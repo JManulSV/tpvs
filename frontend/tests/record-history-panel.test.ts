@@ -120,6 +120,17 @@ describe("splitHistoryChanges", () => {
 });
 
 describe("HistoryEventView", () => {
+  it("shows no reason line for an event saved without a reason (SPEC 36)", () => {
+    const html = renderEvent(entry({
+      action: "record_reviewed",
+      reason: "",
+      changes: [change("details[1].income", "100.00", "120.00")],
+    }));
+
+    expect(html).toContain("Revisión antes de confirmar");
+    expect(html).not.toContain("Motivo:");
+  });
+
   it("shows the action, user and reason once, then every change", () => {
     const html = renderEvent(entry({
       action: "record_reopened",

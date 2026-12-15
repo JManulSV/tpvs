@@ -1,6 +1,6 @@
 # SPEC 36 — Motivo de edición opcional, barra de guardado compacta e historial colapsado
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 09, SPEC 10, SPEC 21, SPEC 31
 > **Date:** 2026-12-15
 > **Objective:** Editar un registro sin que se exija motivo ni estorben elementos en pantalla, con una barra de guardado compacta y el historial colapsado.
@@ -54,19 +54,19 @@ Los middlewares globales de Laravel recortan el texto y convierten `""` en `null
 
 ## Acceptance criteria
 
-- [ ] `PUT /api/records/{record}` sin `reason` responde `200` en un registro `NEEDS_REVIEW` y el evento queda con `reason = ''`.
-- [ ] El mismo guardado sin motivo sobre un `CONFIRMED` lo reabre a `NEEDS_REVIEW` y escribe `record_reopened` con sus cambios.
-- [ ] Con motivo, el texto recortado se guarda y se ve en el historial.
-- [ ] Un motivo de más de 2000 caracteres responde `422`.
-- [ ] `POST /api/records/{record}/cancel` sin motivo sigue respondiendo `422`.
-- [ ] Un evento sin motivo no muestra la línea «Motivo:».
-- [ ] La barra contiene solo el contador, «Descartar» y «Guardar corrección», y se mueve con la pantalla como la de la entrega.
-- [ ] En escritorio (1280 px de ancho) la barra ocupa una sola franja.
-- [ ] En móvil (390 px de ancho) la barra queda sobre `AppBottomNav` y, al desplazarse al final, no tapa el campo del motivo.
-- [ ] Sin cambios la barra no se ve. Con un cambio y el motivo vacío, «Guardar corrección» está habilitado.
-- [ ] El historial aparece colapsado al cargar el detalle y no se hace la petición `/history` hasta abrirlo.
-- [ ] El botón del historial abre y cierra el panel, y su `aria-expanded` refleja el estado.
-- [ ] `make test`, Pint de los archivos modificados, `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] `PUT /api/records/{record}` sin `reason` responde `200` en un registro `NEEDS_REVIEW` y el evento queda con `reason = ''`.
+- [x] El mismo guardado sin motivo sobre un `CONFIRMED` lo reabre a `NEEDS_REVIEW` y escribe `record_reopened` con sus cambios.
+- [x] Con motivo, el texto recortado se guarda y se ve en el historial.
+- [x] Un motivo de más de 2000 caracteres responde `422`.
+- [x] `POST /api/records/{record}/cancel` sin motivo sigue respondiendo `422`.
+- [x] Un evento sin motivo no muestra la línea «Motivo:».
+- [x] La barra contiene solo el contador, «Descartar» y «Guardar corrección», y se mueve con la pantalla como la de la entrega.
+- [x] En escritorio (1280 px de ancho) la barra ocupa una sola franja.
+- [x] En móvil (390 px de ancho) la barra queda sobre `AppBottomNav` y, al desplazarse al final, no tapa el campo del motivo.
+- [x] Sin cambios la barra no se ve. Con un cambio y el motivo vacío, «Guardar corrección» está habilitado.
+- [x] El historial aparece colapsado al cargar el detalle y no se hace la petición `/history` hasta abrirlo.
+- [x] El botón del historial abre y cierra el panel, y su `aria-expanded` refleja el estado.
+- [x] `make test`, Pint de los archivos modificados, `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
 
 ## Decisions
 

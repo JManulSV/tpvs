@@ -336,7 +336,7 @@ export function ManualRecordForm(props: ManualRecordFormProps) {
                   id="manual-record-reason"
                   maxLength={2000}
                   onChange={(event) => setEditReason(event.target.value)}
-                  rows={1}
+                  rows={3}
                   value={editReason}
                 />
               </FormField>
