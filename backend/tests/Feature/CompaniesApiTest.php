@@ -185,4 +185,97 @@ class CompaniesApiTest extends TestCase
         $this->assertTrue($record->fresh()->company->is($company));
         $this->assertTrue($company->fresh()->records->first()->is($record));
     }
+
+    public function test_editor_can_rename_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => '  Acme S.A.  '])
+            ->assertOk()
+            ->assertJsonPath('data.id', $company->id)
+            ->assertJsonPath('data.name', 'Acme S.A.')
+            ->assertJsonPath('data.created_at', $company->created_at->toISOString());
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme S.A.']);
+    }
+
+    public function test_viewer_cannot_rename_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $viewer = User::factory()->create(['role' => UserRole::VIEWER]);
+
+        $this->actingAs($viewer, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => 'Other'])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme']);
+    }
+
+    public function test_rename_rejects_name_used_by_another_company_regardless_of_case_or_spaces(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        Company::factory()->create(['name' => 'Beta']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => '  beta '])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.name.0', 'A company with this name already exists.');
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme']);
+    }
+
+    public function test_rename_allows_changing_only_case_or_spacing_of_the_same_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => 'Acme'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Acme');
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme']);
+    }
+
+    public function test_rename_with_unchanged_name_returns_ok(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => 'Acme'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Acme');
+    }
+
+    public function test_rename_validates_required_and_maximum_name_length(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => ''])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name']);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => str_repeat('a', 256)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_rename_returns_not_found_for_unknown_company_and_unauthorized_without_session(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->putJson('/api/companies/'.$company->id, ['name' => 'Other'])->assertUnauthorized();
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/999999', ['name' => 'Other'])
+            ->assertNotFound();
+    }
 }

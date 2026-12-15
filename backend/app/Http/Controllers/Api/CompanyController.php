@@ -6,6 +6,7 @@ use App\Enums\RecordStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Companies\IndexCompaniesRequest;
 use App\Http\Requests\Companies\StoreCompanyRequest;
+use App\Http\Requests\Companies\UpdateCompanyRequest;
 use App\Http\Resources\CompanyResource;
 use App\Models\Company;
 use Illuminate\Database\QueryException;
@@ -47,17 +48,41 @@ class CompanyController extends Controller
                 throw $exception;
             }
 
-            return response()->json([
-                'message' => 'The given data was invalid.',
-                'errors' => [
-                    'name' => ['A company with this name already exists.'],
-                ],
-            ], 422);
+            return $this->duplicateNameResponse();
         }
 
         return (new CompanyResource($company))
             ->response()
             ->setStatusCode(201);
+    }
+
+    public function update(UpdateCompanyRequest $request, Company $company): CompanyResource|JsonResponse
+    {
+        $name = $request->validated('name');
+
+        if ($company->name !== $name) {
+            try {
+                $company->update(['name' => $name]);
+            } catch (QueryException $exception) {
+                if (! $this->isNormalizedNameUniqueViolation($exception)) {
+                    throw $exception;
+                }
+
+                return $this->duplicateNameResponse();
+            }
+        }
+
+        return new CompanyResource($company);
+    }
+
+    private function duplicateNameResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'The given data was invalid.',
+            'errors' => [
+                'name' => ['A company with this name already exists.'],
+            ],
+        ], 422);
     }
 
     private function isNormalizedNameUniqueViolation(QueryException $exception): bool
