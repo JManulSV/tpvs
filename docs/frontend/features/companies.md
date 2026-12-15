@@ -2,11 +2,11 @@
 
 ## SPECs
 
-SPEC 03 (catalog), SPEC 23 (redesign, templates `Companies`, `CompaniesNew`, `CompaniesMobile`). Status: [`../../roadmap.md`](../../roadmap.md).
+SPEC 03 (catalog), SPEC 23 (redesign, templates `Companies`, `CompaniesNew`, `CompaniesMobile`), SPEC 35 (rename and delete). Status: [`../../roadmap.md`](../../roadmap.md).
 
 ## Goal and Scope
 
-Provide a simple catalog for consulting companies and creating entries. Company names are immutable in the MVP; there is no rename or delete action. Laravel does not create companies automatically from AI extraction.
+Provide a simple catalog for consulting companies, creating entries, correcting names and deleting companies. Only `EDITOR` can create, rename or delete; `VIEWER` only consults. Laravel does not create companies automatically from AI extraction.
 
 ## Routes and Screens
 
@@ -23,9 +23,11 @@ Feature files (`frontend/src/features/companies/`):
 
 - `components/companies-screen.tsx`: state, role split, and container selection. Receives `role`, not `canCreate`.
 - `components/companies-header.tsx`, `companies-table.tsx`, `companies-card-list.tsx`, `company-created-notice.tsx`, `company-mark.tsx`, `companies-skeleton.tsx`, `companies-empty-state.tsx`, `companies-pagination.tsx`.
-- `components/create-company-form.tsx`: the form without its container. `components/create-company-container.tsx` wraps it in a `Dialog` or `Sheet`, depending on `useIsMobile()`, and blocks dismissal while the request is pending.
-- `utils.ts`: pure text and link helpers, with tests in `frontend/tests/companies.test.ts`.
-- `hooks/use-companies.ts`: `useCompanies` keeps the previous data while a new page or search loads (`keepPreviousData`).
+- `components/create-company-form.tsx`: the name form without its container, in `create` or `edit` mode. `components/create-company-container.tsx` holds the shared `CompanyFormContainer` (a `Dialog` or `Sheet`, depending on `useIsMobile()`, that blocks dismissal while the request is pending) and `CreateCompanyContainer`. `components/edit-company-container.tsx` is `EditCompanyContainer`, the same shell in edit mode.
+- `components/company-actions-menu.tsx`: the per-row and per-card menu («Editar», «Eliminar»), rendered only for `EDITOR`. Its trigger sits above the row link, so opening it never navigates.
+- `components/delete-company-dialog.tsx`: the deletion dialog (impact summary, typed confirmation, pending and error states).
+- `utils.ts`: pure text and link helpers, the deletion summary and the confirmation match, with tests in `frontend/tests/companies.test.ts` and `frontend/tests/company-ui.test.ts`.
+- `hooks/use-companies.ts`: `useCompanies` keeps the previous data while a new page or search loads (`keepPreviousData`). `useUpdateCompany`, `useDeleteCompany` and `useCompanyDeletionImpact` cover SPEC 35.
 
 Removed: `components/create-company-dialog.tsx`, the hand-made modal with its own focus trap.
 
@@ -45,7 +47,16 @@ The detail response is `{ "data": { "id": 1, "name": "Acme", "created_at": "..."
 
 `created_at` is an ISO 8601 instant in UTC. It is present on list, detail and create responses (SPEC 23). The frontend shows it as `dd/mm/aa` in the browser's time zone with `formatShortDate`, not `formatDate`, because `formatDate` expects a `Y-m-d` calendar date. Laravel trims surrounding whitespace. Names duplicated after trimming and case-insensitive comparison return `422`; PostgreSQL enforces the same uniqueness rule. The BFF's existing same-origin proxy forwards these calls without a Companies-specific route handler.
 
-Do not add update or delete UI; those operations are out of MVP scope.
+Rename and delete are SPEC 35. A company detail screen (`/companies/[id]`) is still out of scope and is tracked in `docs/BACKLOG.md`.
+
+## Edit and Delete (SPEC 35)
+
+- The row menu is shown only to `EDITOR`. `VIEWER` sees no menu and no action.
+- «Editar» opens the same name form as creation, preloaded with the current name, titled «Editar empresa». A duplicate name shows the backend message on the field. On success the dialog closes, the list refreshes and «Empresa actualizada» appears.
+- «Eliminar» opens a dialog. It loads `deletion-impact` each time it opens, with a loading state and a retry on error. It summarises what will be removed («Se eliminarán: N registros (…), N entregas, N imágenes, N eventos de historial») and warns that the action cannot be undone.
+- The «Eliminar empresa» button stays disabled until the impact has loaded and the typed text equals the company name (surrounding spaces ignored, as the backend does). Closing is blocked while the request is pending.
+- On success the dialog closes, the list refreshes and «Empresa eliminada» appears. If the deleted company was the only one on the current page, the list goes back one page. Records, dashboard and reports are invalidated so no view shows the deleted company.
+- The footer note «Los nombres se pueden corregir desde el menú de cada empresa» is shown to `EDITOR` only.
 
 ## Interaction and Visual Scope
 
@@ -56,6 +67,7 @@ Do not add update or delete UI; those operations are out of MVP scope.
 - Keep the previous list visible while a page or search loads. Show the skeleton instead of an empty state when the only data is a stale empty placeholder.
 - Pagination: 15 per page, with «Página X de Y» only when there is more than one page.
 - Distinguish loading, empty catalog, no search results, request error, and mutation-pending states.
+- Form and dialog state restart on every opening: the dialog body mounts only while open.
 - The interface is in Spanish and follows the SPEC 23 templates.
 
 ## Acceptance Criteria
@@ -63,7 +75,8 @@ Do not add update or delete UI; those operations are out of MVP scope.
 - Users can search/list companies according to the implemented API.
 - An authorized `EDITOR` can create a company and receives backend validation feedback.
 - A `VIEWER` can consult but cannot create; Laravel independently enforces this.
-- The UI does not offer rename or delete actions.
+- Only `EDITOR` sees the «Editar» and «Eliminar» actions; `VIEWER` sees neither.
+- Deleting requires the exact company name before the button enables.
 - Search resets pagination and list results reflect the approved paginated API contract.
 - The record count shows only associated `CONFIRMED` records as supplied by Laravel.
 - Empty, no-search-results, pending, mutation-pending, and error states are distinguishable.
@@ -77,4 +90,4 @@ Do not add update or delete UI; those operations are out of MVP scope.
 - [`../../ui-ux.md`](../../ui-ux.md) (Companies)
 - [`../../backend/api-contract.md`](../../backend/api-contract.md)
 - [`../../backend/validation-authorization.md`](../../backend/validation-authorization.md)
-- [`../../roadmap.md`](../../roadmap.md) (SPEC 03, 23)
+- [`../../roadmap.md`](../../roadmap.md) (SPEC 03, 23, 35)

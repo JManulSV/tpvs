@@ -215,3 +215,37 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 - **Document amount unchanged:** «IMPORTE DE ENTREGA» still shows the selected amount (`$2,614.00`, `$26,701.00`), «Total en efectivo» the breakdown (`$2,700.00`, `$26,701.00`), and the change card `$86.00` only in the PDF case. The statement and the card differ by design.
 - **Layout:** both on one Letter page, signatures at the bottom in the footer; the longer amount in words wraps to three lines without pushing the page.
 - **Checks:** `make test` (550 tests) and Pint on the changed backend files passed.
+
+## Companies: rename and delete (SPEC 35)
+
+**Date:** 2026-12-15. **Status:** complete. The SPEC is `Implemented`.
+
+**Browser checkpoint.** Playwright drove the local stack (Next.js dev server, BFF, Laravel) against the development database. The credentials of `editor@test.com` and `viewer@test.com` were the ones set for the SPEC 33 checkpoint. As in SPEC 26, some Playwright clicks did not register, so DOM clicks were used. The only write was a throwaway company, `QA SPEC 35 prueba` (id 18), created, renamed to `QA SPEC 35 renombrada` and deleted by the same session. It had no records, so the deletion removed nothing else. The company count went back to 17.
+
+| Check | Role | Result |
+| --- | --- | --- |
+| Row and card menu «Acciones de …» present on every row | `EDITOR` | passed |
+| Clicking the menu trigger stays on `/companies` | `EDITOR` | passed |
+| Create «Nueva empresa» shows «Creaste la empresa …» and lists it | `EDITOR` | passed |
+| «Editar» opens «Editar empresa», name preloaded, «Guardar cambios», no creation hint | `EDITOR` | passed |
+| Duplicate name (`alcalde` for another company) shows «Ya existe una empresa con ese nombre.» on the field, dialog stays open, list unchanged | `EDITOR` | passed (the `422` is the only console error, logged by the browser for any 4xx response) |
+| Rename saves, dialog closes, «Empresa actualizada», new name listed, old name gone | `EDITOR` | passed |
+| «Eliminar» loads the impact; for a company without records every line shows `0` | `EDITOR` | passed |
+| «Eliminar empresa» disabled with `la loba` (wrong case), enabled with `LA LOBA` (exact name) | `EDITOR` | passed |
+| «Cancelar» closes the dialog without deleting | `EDITOR` | passed |
+| Deletion: «Empresa eliminada», company gone from the list, `GET /api/companies/18` returns `404`, the company count is back to 17 | `EDITOR` | passed |
+| No menu, no action buttons, no footer note, no «Nueva empresa» button; companies still listed | `VIEWER` | passed |
+| Backend refuses the actions with `403`: `GET deletion-impact`, `PUT` (same name), `DELETE` with a wrong `confirm_name` | `VIEWER` | passed (`403`, `403`, `403`) |
+
+**Backend test for the rename's visibility** (not in the browser): `CompanyRenameReflectionTest` renames a company that has a confirmed record and checks that `GET /api/records`, `GET /api/reports` show the new name, while the record's history still shows the stored `Acme`. The Excel export reads company names from the same `ReportQuery::companies()`, so the report check covers it.
+
+**Known issue (minor, found in this checkpoint, fixed afterwards).** After a deletion, two `404` requests appeared in the browser console: `GET /api/companies/{id}` and `GET /api/companies/{id}/deletion-impact`. The list invalidation refetched the impact query of the dialog that was still closing. **Fix:** the impact query is disabled as soon as the deletion starts (`DeleteCompanyContent`) and re-enabled only if the deletion fails. Type check, lint and the frontend unit tests pass. **Browser re-check (2026-12-15):** a new throwaway company, `QA SPEC 35 consola` (id 19), was created and deleted by `EDITOR` with the same flow. The console showed no `404` from the application; the only one was the check made by the verification script itself, which requested the deleted company on purpose. The company count stayed at 17.
+
+**Validated by the user on the development data (2026-12-15):**
+
+- After deleting a company, reports no longer show it; after renaming one, reports show the new name.
+- Mobile layout of the card menu and of both dialogs (sheet variant) looks correct.
+
+**Acceptance criteria review:** every criterion has a test, a browser check, or a command that verifies it. The last gaps were closed with tests: `401` on `deletion-impact`, the image job in `PROCESSING`, records and dashboard without a deleted company, and the Excel export showing the new name. **Final backend run:** `make test` passes with 574 tests (3124 assertions).
+
+**Checks:** `make test` passed (574 tests); Pint passed on the changed backend files; the frontend `npm test` (359 tests), `npm run lint`, `npx tsc --noEmit` and `npm run build` passed.

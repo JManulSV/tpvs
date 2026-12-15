@@ -1,6 +1,6 @@
 # SPEC 35 — Editar y eliminar empresas
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 03, SPEC 10, SPEC 23, SPEC 31
 > **Date:** 2026-12-15
 > **Objective:** Permitir que un `EDITOR` renombre una empresa y la elimine junto con todo lo derivado (registros, imágenes, procesamientos de IA, entregas e historial), con una confirmación que exige escribir el nombre de la empresa.

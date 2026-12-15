@@ -124,12 +124,13 @@ Validation expectations:
 
 ## 9. Company Name Rule
 
-Company names are fixed in the MVP.
+Company names can be corrected by an `EDITOR` (SPEC 35). A rename applies everywhere: reports, Excel, Word documents and lists show the new name. The change history of a record keeps the name that was stored when each change happened, because history stores the name text, not the company id.
 
 Validation expectations:
 - The `name` field is set on creation.
-- The `name` field is not edited after creation in the MVP.
-- Historical records always reference the same stored company name.
+- An `EDITOR` can rename a company. The name follows the same rule as creation: trimmed, at most 255 characters, and unique after trimming and case-insensitive comparison, excluding the company itself.
+- Renaming a company only to change case or spacing is valid.
+- A company can be deleted only by an `EDITOR`, with the exact name typed as confirmation (SPEC 35, see the data model).
 
 ## 10. Record Source Rule
 

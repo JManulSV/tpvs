@@ -108,6 +108,9 @@ Covered by `CompaniesApiTest`.
 | `GET` | `/api/companies` | List companies with optional search and pagination. | Authenticated `EDITOR` or `VIEWER` |
 | `GET` | `/api/companies/{id}` | Retrieve one company. | Authenticated `EDITOR` or `VIEWER` |
 | `POST` | `/api/companies` | Create a company. | Authenticated `EDITOR` only |
+| `PUT` | `/api/companies/{id}` | Rename a company. | Authenticated `EDITOR` only |
+| `GET` | `/api/companies/{id}/deletion-impact` | Count what deleting the company would remove. Read-only. | Authenticated `EDITOR` only |
+| `DELETE` | `/api/companies/{id}` | Delete a company and everything derived from it. Requires `confirm_name`. | Authenticated `EDITOR` only |
 
 ### List and Search
 
@@ -136,6 +139,45 @@ Results are ordered by company name ascending and use Laravel's standard paginat
 Successful creation returns `201` with `{ "data": { "id": 1, "name": "Acme", "created_at": "2026-01-12T17:04:11.000000Z" } }`.
 
 `created_at` is part of `CompanyResource`, so it is also present wherever a Record resource embeds its company (`company.created_at`). The field is additive.
+
+### Rename (SPEC 35)
+
+`PUT /api/companies/{id}` accepts `{ "name": "Acme S.A." }` and returns `200` with `{ "data": { "id": 1, "name": "Acme S.A.", "created_at": "..." } }`.
+
+- `name` is required, at most 255 characters, trimmed before validation.
+- A name equivalent to **another** company's name returns `422` with `errors.name = ["A company with this name already exists."]`, the same text as creation.
+- Changing only case or spacing of the same company is valid and returns `200`.
+- A name equal to the stored one returns `200` without writing.
+- The `companies_normalized_name_unique` index resolves concurrent renames the same way as creation: `422`.
+- `404` for an unknown id, `403` for `VIEWER`, `401` without a session.
+
+### Deletion Impact and Deletion (SPEC 35)
+
+`GET /api/companies/{id}/deletion-impact` returns `200` with the counts of what deleting would remove:
+
+```json
+{
+  "data": {
+    "company": { "id": 1, "name": "Acme" },
+    "records_total": 5,
+    "records_by_status": { "CONFIRMED": 3, "NEEDS_REVIEW": 1, "CANCELED": 1 },
+    "deliveries_count": 2,
+    "images_count": 4,
+    "history_events_count": 17
+  }
+}
+```
+
+`records_by_status` lists only statuses that have records; a company without records returns `{}`. The counts are a read: they can change before the `DELETE`, which does not use them.
+
+`DELETE /api/companies/{id}` accepts `{ "confirm_name": "Acme" }` and returns `204` without a body.
+
+- `confirm_name` is required and must equal the stored company name after trimming the received text. Any other value returns `422` with `errors.confirm_name = ["The confirmation name does not match the company name."]`, and nothing is deleted.
+- In one transaction, with the company row locked, the action deletes the history events of its records, then its records. Deliveries, images, record details, AI processings, cash denominations and history changes go with them through their cascading foreign keys, and then the company itself.
+- Image files are removed from the `record_images` disk after the commit. A file that cannot be removed is reported and left behind; the deletion is not rolled back.
+- A failure inside the transaction rolls everything back.
+- Each successful deletion writes one Laravel log line at `info`: `company.deleted user_id=… company_id=… company_name="…" records=… deliveries=… images=… history_events=…`.
+- `404` for an unknown id, `403` for `VIEWER`, `401` without a session.
 
 ## Records (SPEC 04, 07, 09, 10, 31)
 

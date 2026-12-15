@@ -11,7 +11,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | 8.2 | Infrastructure (Laravel, Next.js, PostgreSQL, Docker, queue worker) | 26 | Complete |
 | 8.3 | Database schema and relationships | — | Complete |
 | 8.4 | Authentication and roles | 01, 02, 17 | Complete |
-| 8.5 | Companies | 03, 23 | Complete |
+| 8.5 | Companies | 03, 23, 35 | Complete |
 | 8.6 | Manual records | 04, 07 | Complete |
 | 8.7 | Private images | 05 | Complete |
 | 8.8 | AI spike (model chosen: `qwen2.5vl:3b`, see [`ai-spike/benchmark-v4.md`](ai-spike/benchmark-v4.md)) | 06 | Complete |
