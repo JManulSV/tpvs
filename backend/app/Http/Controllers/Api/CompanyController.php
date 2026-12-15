@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Companies\CompanyDeletionImpact;
 use App\Enums\RecordStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Companies\IndexCompaniesRequest;
@@ -73,6 +74,27 @@ class CompanyController extends Controller
         }
 
         return new CompanyResource($company);
+    }
+
+    public function deletionImpact(Company $company, CompanyDeletionImpact $impact): JsonResponse
+    {
+        Gate::authorize('delete', $company);
+
+        $counts = $impact->forCompany($company);
+
+        return response()->json([
+            'data' => [
+                'company' => [
+                    'id' => $company->getKey(),
+                    'name' => $company->name,
+                ],
+                'records_total' => $counts['records_total'],
+                'records_by_status' => (object) $counts['records_by_status'],
+                'deliveries_count' => $counts['deliveries_count'],
+                'images_count' => $counts['images_count'],
+                'history_events_count' => $counts['history_events_count'],
+            ],
+        ]);
     }
 
     private function duplicateNameResponse(): JsonResponse

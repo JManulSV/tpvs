@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Company;
+use App\Models\Delivery;
+use App\Models\HistoryEvent;
+use App\Models\Image;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -276,6 +279,70 @@ class CompaniesApiTest extends TestCase
 
         $this->actingAs($editor, 'web')
             ->putJson('/api/companies/999999', ['name' => 'Other'])
+            ->assertNotFound();
+    }
+
+    public function test_deletion_impact_counts_records_by_status_deliveries_images_and_history_events(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $other = Company::factory()->create(['name' => 'Beta']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $confirmed = Record::factory()->for($company)->create(['status' => RecordStatus::CONFIRMED]);
+        Record::factory()->for($company)->create(['status' => RecordStatus::CONFIRMED]);
+        $review = Record::factory()->for($company)->create(['status' => RecordStatus::NEEDS_REVIEW]);
+        Record::factory()->for($company)->create(['status' => RecordStatus::CANCELED]);
+        Record::factory()->for($other)->create(['status' => RecordStatus::CONFIRMED]);
+
+        Delivery::factory()->for($confirmed)->create();
+        Image::factory()->for($review, 'record')->create();
+        Image::factory()->for($confirmed, 'record')->create();
+        HistoryEvent::factory()->for($confirmed, 'record')->count(3)->create();
+        HistoryEvent::factory()->for($review, 'record')->create();
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                'company' => ['id' => $company->id, 'name' => 'Acme'],
+                'records_total' => 4,
+                'records_by_status' => ['CONFIRMED' => 2, 'NEEDS_REVIEW' => 1, 'CANCELED' => 1],
+                'deliveries_count' => 1,
+                'images_count' => 2,
+                'history_events_count' => 4,
+            ]]);
+    }
+
+    public function test_deletion_impact_returns_zeros_and_empty_status_object_for_company_without_records(): void
+    {
+        $company = Company::factory()->create(['name' => 'Empty']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                'company' => ['id' => $company->id, 'name' => 'Empty'],
+                'records_total' => 0,
+                'records_by_status' => [],
+                'deliveries_count' => 0,
+                'images_count' => 0,
+                'history_events_count' => 0,
+            ]]);
+    }
+
+    public function test_deletion_impact_is_forbidden_for_viewers_and_not_found_for_unknown_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $viewer = User::factory()->create(['role' => UserRole::VIEWER]);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($viewer, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertForbidden();
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/999999/deletion-impact')
             ->assertNotFound();
     }
 }
