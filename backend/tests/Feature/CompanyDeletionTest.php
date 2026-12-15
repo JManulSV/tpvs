@@ -2,9 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Domain\AI\AIService;
+use App\Domain\AI\ExtractionValidator;
+use App\Domain\AI\RecordExtractionService;
 use App\Domain\Companies\Actions\DeleteCompany;
+use App\Enums\AiProcessingStatus;
+use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
+use App\Jobs\ProcessImageJob;
 use App\Models\AiProcessing;
 use App\Models\Company;
 use App\Models\Delivery;
@@ -211,5 +217,44 @@ class CompanyDeletionTest extends TestCase
             $editor->id,
             $company->id,
         ));
+    }
+
+    public function test_pending_image_job_of_a_deleted_company_finishes_quietly_without_calling_the_provider(): void
+    {
+        Storage::fake('record_images');
+        Storage::disk('record_images')->put('pending.png', 'image-bytes');
+
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $record = Record::factory()->for($company)->create([
+            'source' => RecordSource::IMAGE,
+            'status' => RecordStatus::PENDING,
+        ]);
+        $image = Image::factory()->for($record, 'record')->create(['file_path' => 'pending.png']);
+        $processing = AiProcessing::factory()->for($image, 'image')->create([
+            'status' => AiProcessingStatus::PENDING,
+            'result' => null,
+            'error_message' => null,
+            'started_at' => null,
+            'completed_at' => null,
+        ]);
+
+        $this->mock(AIService::class, function ($mock): void {
+            $mock->shouldNotReceive('extract');
+        });
+
+        $user = User::factory()->create(['role' => UserRole::EDITOR]);
+        $this->app->make(DeleteCompany::class)->handle($company, $user->id);
+
+        $job = new ProcessImageJob($processing->id);
+        $job->handle(
+            app(AIService::class),
+            app(ExtractionValidator::class),
+            app(RecordExtractionService::class),
+        );
+        $job->failed(new RuntimeException('Late failure after the company was deleted.'));
+
+        $this->assertDatabaseMissing('ai_processings', ['id' => $processing->id]);
+        $this->assertDatabaseMissing('records', ['id' => $record->id]);
+        Storage::disk('record_images')->assertMissing('pending.png');
     }
 }
