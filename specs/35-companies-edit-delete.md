@@ -132,26 +132,26 @@ Se agregan a `frontend/src/features/companies/`: `updateCompany`, `getCompanyDel
 
 ## Acceptance criteria
 
-- [ ] `PUT /api/companies/{id}` como `EDITOR` renombra la empresa y devuelve `200` con `{data:{id,name,created_at}}`.
-- [ ] Renombrar a un nombre que ya usa **otra** empresa, sin importar mayúsculas ni espacios externos, devuelve `422` con el mensaje de SPEC 03.
-- [ ] Cambiar «acme» a «Acme» en la misma empresa devuelve `200`.
-- [ ] Tras renombrar, un registro de esa empresa aparece con el nombre nuevo en `GET /api/records`, en `GET /api/reports` y en el Excel; su historial de cambios anterior conserva el nombre antiguo.
-- [ ] `GET /api/companies/{id}/deletion-impact` devuelve los conteos correctos de registros por estado, entregas, imágenes y eventos de historial.
-- [ ] `DELETE` con `confirm_name` correcto devuelve `204` y deja a cero las filas de `companies`, `records`, `record_details`, `images`, `ai_processings`, `deliveries`, `delivery_cash_denominations`, `history_events` e `history_changes` de esa empresa.
-- [ ] El archivo de imagen de cada registro eliminado deja de existir en el disco `record_images`.
-- [ ] `DELETE` con `confirm_name` ausente o distinto devuelve `422` y no borra nada.
-- [ ] Una falla en un paso del borrado revierte la transacción: la empresa y sus registros siguen completos.
-- [ ] Otras empresas, sus registros y su historial no cambian tras eliminar una.
-- [ ] `VIEWER` recibe `403` en `PUT`, `DELETE` y `deletion-impact`; sin sesión, `401`; id inexistente, `404`.
-- [ ] Eliminar escribe en el log una línea `company.deleted` con usuario, empresa y conteos.
-- [ ] Una imagen en `PENDING` o `PROCESSING` de una empresa eliminada no deja un job fallido ruidoso.
-- [ ] Las FK `restrictOnDelete` existentes no cambian y no hay migraciones nuevas.
-- [ ] En `/companies`, solo `EDITOR` ve el menú «Editar / Eliminar» en cada fila y tarjeta; `VIEWER` no lo ve. Hacer clic en el menú no navega a `/records`.
-- [ ] «Editar» abre el formulario con el nombre precargado, muestra el error de duplicado en el campo y, al guardar, cierra el diálogo, actualiza el listado y muestra «Empresa actualizada».
-- [ ] «Eliminar» muestra el resumen de impacto y mantiene deshabilitado el botón hasta que el texto sea idéntico al nombre.
-- [ ] Tras eliminar, el listado se actualiza, aparece «Empresa eliminada» y las pantallas de registros, dashboard y reportes ya no muestran datos de esa empresa.
-- [ ] La suite backend pasa con `make test`, `pint` no reporta cambios, y en `frontend/` pasan `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build`.
-- [ ] `docs/business-rules.md` ya no dice que el nombre es fijo, y el checkpoint en navegador con `EDITOR` y `VIEWER` está en `docs/frontend/verification-log.md`.
+- [x] `PUT /api/companies/{id}` como `EDITOR` renombra la empresa y devuelve `200` con `{data:{id,name,created_at}}`.
+- [x] Renombrar a un nombre que ya usa **otra** empresa, sin importar mayúsculas ni espacios externos, devuelve `422` con el mensaje de SPEC 03.
+- [x] Cambiar «acme» a «Acme» en la misma empresa devuelve `200`.
+- [x] Tras renombrar, un registro de esa empresa aparece con el nombre nuevo en `GET /api/records`, en `GET /api/reports` y en el Excel; su historial de cambios anterior conserva el nombre antiguo.
+- [x] `GET /api/companies/{id}/deletion-impact` devuelve los conteos correctos de registros por estado, entregas, imágenes y eventos de historial.
+- [x] `DELETE` con `confirm_name` correcto devuelve `204` y deja a cero las filas de `companies`, `records`, `record_details`, `images`, `ai_processings`, `deliveries`, `delivery_cash_denominations`, `history_events` e `history_changes` de esa empresa.
+- [x] El archivo de imagen de cada registro eliminado deja de existir en el disco `record_images`.
+- [x] `DELETE` con `confirm_name` ausente o distinto devuelve `422` y no borra nada.
+- [x] Una falla en un paso del borrado revierte la transacción: la empresa y sus registros siguen completos.
+- [x] Otras empresas, sus registros y su historial no cambian tras eliminar una.
+- [x] `VIEWER` recibe `403` en `PUT`, `DELETE` y `deletion-impact`; sin sesión, `401`; id inexistente, `404`.
+- [x] Eliminar escribe en el log una línea `company.deleted` con usuario, empresa y conteos.
+- [x] Una imagen en `PENDING` o `PROCESSING` de una empresa eliminada no deja un job fallido ruidoso.
+- [x] Las FK `restrictOnDelete` existentes no cambian y no hay migraciones nuevas.
+- [x] En `/companies`, solo `EDITOR` ve el menú «Editar / Eliminar» en cada fila y tarjeta; `VIEWER` no lo ve. Hacer clic en el menú no navega a `/records`.
+- [x] «Editar» abre el formulario con el nombre precargado, muestra el error de duplicado en el campo y, al guardar, cierra el diálogo, actualiza el listado y muestra «Empresa actualizada».
+- [x] «Eliminar» muestra el resumen de impacto y mantiene deshabilitado el botón hasta que el texto sea idéntico al nombre.
+- [x] Tras eliminar, el listado se actualiza, aparece «Empresa eliminada» y las pantallas de registros, dashboard y reportes ya no muestran datos de esa empresa.
+- [x] La suite backend pasa con `make test`, `pint` no reporta cambios, y en `frontend/` pasan `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build`.
+- [x] `docs/business-rules.md` ya no dice que el nombre es fijo, y el checkpoint en navegador con `EDITOR` y `VIEWER` está en `docs/frontend/verification-log.md`.
 
 ## Decisions
 
