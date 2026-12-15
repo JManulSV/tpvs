@@ -215,7 +215,7 @@ When a `week` filter is supplied, `year` is required so the business period is u
 
 ### Record Create and Replace Payload
 
-`POST /api/records` accepts the aggregate fields below and returns `201` with `{ "data": { ...record } }`. `PUT /api/records/{id}` accepts the same complete editable aggregate plus a required `reason` for `MANUAL` or `IMAGE` records in `NEEDS_REVIEW`; it replaces, rather than patches, the record's full detail collection. The JSON example shows the common aggregate fields; include `reason` only for `PUT`. Neither request accepts `source`, `status`, `order`, `commission`, `return_amount`, or aggregate totals as client-controlled values.
+`POST /api/records` accepts the aggregate fields below and returns `201` with `{ "data": { ...record } }`. `PUT /api/records/{id}` accepts the same complete editable aggregate plus an optional `reason` (may be `null`, blank, or omitted) for `MANUAL` or `IMAGE` records in `NEEDS_REVIEW`; it replaces, rather than patches, the record's full detail collection. The JSON example shows the common aggregate fields; include `reason` only for `PUT`. Neither request accepts `source`, `status`, `order`, `commission`, `return_amount`, or aggregate totals as client-controlled values.
 
 ```json
 {
@@ -231,7 +231,7 @@ When a `week` filter is supplied, `year` is required so the business period is u
 }
 ```
 
-For replacement, add the required top-level field `"reason": "Corrección de captura"`. `commission_percentage` is required at the root (SPEC 27): a string between 0 and 100 with at most two decimal places. Each detail requires `affiliation`, `bank`, and non-negative `income` with at most two decimal places. Details must contain at least one item, and their `order` is assigned from array order, starting at 1. The total income of the Record may not exceed `9999999999.99`; a larger total returns `422` on `details`.
+For replacement, the top-level `reason` is optional: omit it, send `null`, or send blank text to save with an empty reason. A value is trimmed and limited to 2000 characters, for example `"reason": "Corrección de captura"`. `commission_percentage` is required at the root (SPEC 27): a string between 0 and 100 with at most two decimal places. Each detail requires `affiliation`, `bank`, and non-negative `income` with at most two decimal places. Details must contain at least one item, and their `order` is assigned from array order, starting at 1. The total income of the Record may not exceed `9999999999.99`; a larger total returns `422` on `details`.
 
 The following fields return `422` (`prohibited`): `branch`, `commission`, and `return_amount` at the root, and `details.*.branch`, `details.*.commission_percentage`, `details.*.commission`, and `details.*.return_amount`. There is no fixed commission and no legacy payload support.
 

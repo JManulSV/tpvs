@@ -234,7 +234,7 @@ Store the human change history, grouped by event (SPEC 31). One `HistoryEvent` i
 | delivery_id | FK nullable | No | References `Delivery` for delivery and Word events; null for record events |
 | user_id | FK | Yes | Authenticated user who performed the action |
 | action | string | Yes | `App\Enums\HistoryAction` value (see below) |
-| reason | text | Yes | Editor's reason or a fixed reason |
+| reason | text | Yes | Editor's optional reason (empty string when none was given) or a fixed reason |
 | created_at | datetime | Yes | Action timestamp; no `updated_at` |
 
 Foreign keys to `records`, `deliveries`, and `users` restrict deletion. `record_id`, `delivery_id`, `user_id`, `action`, and `created_at` are indexed.
@@ -261,9 +261,9 @@ Relationships:
 | --- | --- | --- | --- | --- |
 | `record_created` | Manual creation | `status` null → `CONFIRMED` | `Registro creado manualmente` | null |
 | `record_created` | Image creation | `status` null → `PENDING` | `Registro creado desde imagen` | null |
-| `record_reviewed` | Replacement in `NEEDS_REVIEW` of a Record never `CONFIRMED` | one per changed field, or none | Editor's reason | null |
-| `record_corrected` | Replacement in `NEEDS_REVIEW` of a Record that was `CONFIRMED` before | one per changed field, or none | Editor's reason | null |
-| `record_reopened` | Replacement of a `CONFIRMED` Record | `status` `CONFIRMED` → `NEEDS_REVIEW`, then one per changed field | Editor's reason | null |
+| `record_reviewed` | Replacement in `NEEDS_REVIEW` of a Record never `CONFIRMED` | one per changed field, or none | Editor's optional reason (may be empty) | null |
+| `record_corrected` | Replacement in `NEEDS_REVIEW` of a Record that was `CONFIRMED` before | one per changed field, or none | Editor's optional reason (may be empty) | null |
+| `record_reopened` | Replacement of a `CONFIRMED` Record | `status` `CONFIRMED` → `NEEDS_REVIEW`, then one per changed field | Editor's optional reason (may be empty) | null |
 | `record_confirmed` | Confirmation | `status` `NEEDS_REVIEW` → `CONFIRMED` | Fixed reason by source | null |
 | `record_canceled` | Cancellation | `status` previous state → `CANCELED` | Editor's reason | null |
 | `delivery_created` | First delivery preparation | null → value for each persisted field and denomination | `Preparación de entrega creada` | Delivery id |
