@@ -36,7 +36,7 @@ class UpdateRecordRequest extends FormRequest
             'details.*.affiliation' => ['required', 'string', 'max:255'],
             'details.*.bank' => ['required', 'string', 'max:255'],
             'details.*.income' => ['required', 'string', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/'],
-            'reason' => ['required', 'string', 'max:2000'],
+            'reason' => ['nullable', 'string', 'max:2000'],
             'source' => ['prohibited'],
             'status' => ['prohibited'],
             'affiliation' => ['missing'],
