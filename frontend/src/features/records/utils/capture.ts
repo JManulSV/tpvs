@@ -111,7 +111,8 @@ export function getDirtyCount(initial: unknown, current: unknown): number {
   return JSON.stringify(initial) === JSON.stringify(current) ? 0 : 1;
 }
 
-export function getSaveBarState(input: { dirtyCount: number; reason: string; canEdit: boolean }): {
+/** The save bar shows only when there are unsaved changes; the edit reason is optional. */
+export function getSaveBarState(input: { dirtyCount: number; canEdit: boolean }): {
   visible: boolean;
   canSave: boolean;
 } {
@@ -119,7 +120,7 @@ export function getSaveBarState(input: { dirtyCount: number; reason: string; can
 
   return {
     visible,
-    canSave: input.canEdit && visible && input.reason.trim() !== "",
+    canSave: input.canEdit && visible,
   };
 }
 

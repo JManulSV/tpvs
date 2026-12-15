@@ -45,7 +45,7 @@ export function CorrectionSaveBar({
             </Button>
           </div>
         </div>
-        <FormField id="manual-record-reason" label="Motivo de la corrección (obligatorio)">
+        <FormField id="manual-record-reason" label="Motivo de la corrección (opcional)">
           <textarea
             className={cn(textareaControl, "min-h-16")}
             id="manual-record-reason"

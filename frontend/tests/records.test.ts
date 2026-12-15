@@ -42,7 +42,7 @@ describe("manual record schemas", () => {
     expect(manualRecordFormSchema.safeParse(validRecord).success).toBe(true);
     expect(updateManualRecordFormSchema.safeParse(validRecord).success).toBe(false);
     expect(updateManualRecordFormSchema.safeParse({ ...validRecord, reason: "Correction" }).success).toBe(true);
-    expect(updateManualRecordFormSchema.safeParse({ ...validRecord, reason: "  " }).success).toBe(false);
+    expect(updateManualRecordFormSchema.safeParse({ ...validRecord, reason: "  " }).success).toBe(true);
     expect(updateManualRecordFormSchema.safeParse({ ...validRecord, reason: "x".repeat(2000) }).success).toBe(true);
     expect(updateManualRecordFormSchema.safeParse({ ...validRecord, reason: "x".repeat(2001) }).success).toBe(false);
   });

@@ -152,28 +152,21 @@ describe("getDirtyCount", () => {
 
 describe("getSaveBarState", () => {
   it("no aparece sin cambios", () => {
-    expect(getSaveBarState({ dirtyCount: 0, reason: "motivo", canEdit: true })).toEqual({
+    expect(getSaveBarState({ dirtyCount: 0, canEdit: true })).toEqual({
       visible: false,
       canSave: false,
     });
   });
 
-  it("no permite guardar sin motivo", () => {
-    expect(getSaveBarState({ dirtyCount: 1, reason: "   ", canEdit: true })).toEqual({
-      visible: true,
-      canSave: false,
-    });
-  });
-
-  it("permite guardar con cambios y motivo", () => {
-    expect(getSaveBarState({ dirtyCount: 1, reason: "Corrige la comisión", canEdit: true })).toEqual({
+  it("permite guardar con cambios aunque no haya motivo", () => {
+    expect(getSaveBarState({ dirtyCount: 1, canEdit: true })).toEqual({
       visible: true,
       canSave: true,
     });
   });
 
   it("no permite guardar sin permiso de edición", () => {
-    expect(getSaveBarState({ dirtyCount: 1, reason: "motivo", canEdit: false }).canSave).toBe(false);
+    expect(getSaveBarState({ dirtyCount: 1, canEdit: false }).canSave).toBe(false);
   });
 });
 

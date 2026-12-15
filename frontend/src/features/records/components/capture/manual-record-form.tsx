@@ -66,7 +66,7 @@ export function ManualRecordForm(props: ManualRecordFormProps) {
   const initialEditValues = useMemo(() => (editRecord ? initialManualRecordValues(editRecord) : null), [editRecord]);
   const currentValues = useWatch({ control: form.control });
   const dirtyCount = initialEditValues ? getDirtyCount(initialEditValues, currentValues) : 0;
-  const saveBar = getSaveBarState({ dirtyCount, reason: editReason, canEdit: true });
+  const saveBar = getSaveBarState({ dirtyCount, canEdit: true });
   const onDirtyChange = props.mode === "edit" ? props.onDirtyChange : undefined;
 
   // The company select is filled once the catalog has loaded the record's company.
@@ -127,27 +127,27 @@ export function ManualRecordForm(props: ManualRecordFormProps) {
     }
 
     let mapped = false;
+    let reasonMessage: string | null = null;
     const detailErrors: Record<string, string> = {};
     for (const [field, [message]] of Object.entries(error.validationErrors)) {
-      if (!message || field === "reason") continue;
+      if (!message) continue;
 
+      if (field === "reason") {
+        reasonMessage = message;
+        continue;
+      }
       if (field.startsWith("details.")) detailErrors[field] = message;
       else form.setError(field as FieldPath<ManualRecordFormValues>, { type: "server", message });
       mapped = true;
     }
 
     setServerDetailErrors(detailErrors);
-    setFormError(mapped ? "Corrige los campos señalados por el servidor." : error.message);
+    setFormError(reasonMessage ?? (mapped ? "Corrige los campos señalados por el servidor." : error.message));
   }
 
   async function onSubmit(values: ManualRecordFormValues) {
     resetMessages();
     mutation.reset();
-
-    if (props.mode === "edit" && !editReason.trim()) {
-      setFormError("El motivo de la edición es obligatorio.");
-      return;
-    }
 
     const payload = { ...values, details: toRecordDetailInputs(values.details) };
 
@@ -373,8 +373,8 @@ function formIntro(record: RecordDetailView | null): string {
   if (record === null) return "Captura los datos tú mismo. Al guardar, el registro queda confirmado.";
 
   return record.status === "CONFIRMED"
-    ? "Este registro está confirmado. Al guardar los cambios se reabrirá para revisión, deberás capturar un motivo y confirmarlo nuevamente. Los importes oficiales los calcula el servidor."
-    : "Corrige los datos y guarda con un motivo. Los importes oficiales los calcula el servidor y el estado no cambia.";
+    ? "Este registro está confirmado. Al guardar los cambios se reabrirá para revisión y deberás confirmarlo nuevamente. El motivo es opcional. Los importes oficiales los calcula el servidor."
+    : "Corrige los datos y guarda. El motivo es opcional. Los importes oficiales los calcula el servidor y el estado no cambia.";
 }
 
 /** Amounts last calculated by the server; they refresh after saving. */
