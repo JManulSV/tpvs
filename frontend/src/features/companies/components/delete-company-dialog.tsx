@@ -109,7 +109,10 @@ export function DeleteCompanyContent({
   const errorId = useId();
   const [typed, setTyped] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const impactQuery = useCompanyDeletionImpact(company.id, true);
+  // Once the deletion starts, the impact query is disabled: refetching it would ask for a
+  // company that is already gone (404). It stays disabled until a failed attempt re-enables it.
+  const [deleteStarted, setDeleteStarted] = useState(false);
+  const impactQuery = useCompanyDeletionImpact(company.id, !deleteStarted);
   const impact = impactQuery.data;
   const matches = isDeleteConfirmationMatch(typed, company.name);
   const canDelete = matches && impact !== undefined && !isSubmitting;
@@ -117,10 +120,12 @@ export function DeleteCompanyContent({
   async function handleDelete() {
     if (!canDelete) return;
     setFormError(null);
+    setDeleteStarted(true);
 
     try {
       await onConfirm(typed.trim());
     } catch (error) {
+      setDeleteStarted(false);
       setFormError(
         error instanceof CompaniesApiError
           ? error.message
