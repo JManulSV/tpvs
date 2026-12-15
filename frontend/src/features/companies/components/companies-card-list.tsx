@@ -6,19 +6,19 @@ import {
   getCompanyRowLabel,
 } from "../utils";
 import type { Company } from "../types";
-import { CompanyActionsMenu } from "./company-actions-menu";
+import { CompanyActionsMenu, type CompanyRowActions } from "./company-actions-menu";
 import { CompanyMark, NewCompanyBadge } from "./company-mark";
 
 /** Narrow-container list. Each card is fully clickable through the name link's overlay. */
 export function CompaniesCardList({
   companies,
   createdCompanyId,
-  onEdit,
+  actions,
 }: {
   companies: Company[];
   createdCompanyId: number | null;
   /** Present only for `EDITOR`, which adds the actions menu to each card. */
-  onEdit?: (company: Company, opener: HTMLElement | null) => void;
+  actions?: CompanyRowActions;
 }) {
   return (
     <ul aria-label="Lista de empresas" className="flex flex-col gap-3">
@@ -47,7 +47,7 @@ export function CompaniesCardList({
               </span>
             </span>
             {isNew && <NewCompanyBadge />}
-            {onEdit && <CompanyActionsMenu company={company} onEdit={onEdit} />}
+            {actions && <CompanyActionsMenu actions={actions} company={company} />}
           </li>
         );
       })}

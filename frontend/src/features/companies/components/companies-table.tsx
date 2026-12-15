@@ -13,7 +13,7 @@ import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { getCompanyRecordsHref, getCompanyRowLabel } from "../utils";
 import type { Company } from "../types";
-import { CompanyActionsMenu } from "./company-actions-menu";
+import { CompanyActionsMenu, type CompanyRowActions } from "./company-actions-menu";
 import { CompanyMark, NewCompanyBadge } from "./company-mark";
 
 const headClass =
@@ -25,13 +25,13 @@ export function CompaniesTable({
   companies,
   createdCompanyId,
   footer,
-  onEdit,
+  actions,
 }: {
   companies: Company[];
   createdCompanyId: number | null;
   footer?: ReactNode;
   /** Present only for `EDITOR`, which adds the actions menu to each row. */
-  onEdit?: (company: Company, opener: HTMLElement | null) => void;
+  actions?: CompanyRowActions;
 }) {
   return (
     <section
@@ -55,8 +55,8 @@ export function CompaniesTable({
             <CompanyRow
               company={company}
               isNew={company.id === createdCompanyId}
+              actions={actions}
               key={company.id}
-              onEdit={onEdit}
             />
           ))}
         </TableBody>
@@ -69,11 +69,11 @@ export function CompaniesTable({
 function CompanyRow({
   company,
   isNew,
-  onEdit,
+  actions,
 }: {
   company: Company;
   isNew: boolean;
-  onEdit?: (company: Company, opener: HTMLElement | null) => void;
+  actions?: CompanyRowActions;
 }) {
   return (
     <TableRow className={cn("relative h-16", isNew && "bg-accent hover:bg-accent")}>
@@ -108,7 +108,7 @@ function CompanyRow({
             Ver registros
             <ChevronRight aria-hidden="true" className="size-4" />
           </span>
-          {onEdit && <CompanyActionsMenu company={company} onEdit={onEdit} />}
+          {actions && <CompanyActionsMenu actions={actions} company={company} />}
         </span>
       </TableCell>
     </TableRow>

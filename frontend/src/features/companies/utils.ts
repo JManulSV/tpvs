@@ -1,7 +1,8 @@
 import type { AuthUser } from "@/features/auth/types";
 import { recordListHref } from "@/features/records/utils/filters";
 import { formatShortDate } from "@/lib/format";
-import type { Company } from "./types";
+import { recordStatuses, recordStatusMeta } from "@/lib/status";
+import type { Company, CompanyDeletionImpact } from "./types";
 
 type UserRole = AuthUser["role"];
 
@@ -50,4 +51,34 @@ export function getCompanyNameErrorMessage(messages: string[]): string {
   if (messages.includes(BACKEND_DUPLICATE_MESSAGE)) return COMPANY_DUPLICATE_MESSAGE;
 
   return messages[0] ?? FALLBACK_NAME_ERROR_MESSAGE;
+}
+
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/**
+ * The lines of the delete summary: «Se eliminarán …». Only statuses with records appear
+ * in the breakdown.
+ */
+export function getDeletionImpactLines(impact: CompanyDeletionImpact): string[] {
+  const statusParts = recordStatuses
+    .filter((status) => (impact.records_by_status[status] ?? 0) > 0)
+    .map((status) => `${recordStatusMeta[status].label}: ${impact.records_by_status[status]}`);
+  const breakdown = statusParts.length > 0 ? ` (${statusParts.join(", ")})` : "";
+
+  return [
+    `${pluralize(impact.records_total, "registro", "registros")}${breakdown}`,
+    pluralize(impact.deliveries_count, "entrega", "entregas"),
+    pluralize(impact.images_count, "imagen", "imágenes"),
+    pluralize(impact.history_events_count, "evento de historial", "eventos de historial"),
+  ];
+}
+
+/**
+ * The delete button unlocks when the typed text equals the company name. The backend trims
+ * the received text too, so the same rule applies on both sides.
+ */
+export function isDeleteConfirmationMatch(typed: string, companyName: string): boolean {
+  return typed.trim() === companyName;
 }

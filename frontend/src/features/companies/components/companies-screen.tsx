@@ -17,6 +17,7 @@ import { CompaniesSkeleton } from "./companies-skeleton";
 import { CompaniesTable } from "./companies-table";
 import { CompanyCreatedNotice } from "./company-created-notice";
 import { CreateCompanyContainer } from "./create-company-container";
+import { DeleteCompanyDialog } from "./delete-company-dialog";
 import { EditCompanyContainer } from "./edit-company-container";
 
 const PAGE_SIZE = 15;
@@ -33,6 +34,9 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
   const [createdCompanyId, setCreatedCompanyId] = useState<number | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deletingCompany, setDeletingCompany] = useState<Company | null>(null);
+  const deleteOpenerRef = useRef<HTMLElement | null>(null);
   const createOpenerRef = useRef<HTMLElement | null>(null);
   const editOpenerRef = useRef<HTMLElement | null>(null);
 
@@ -41,6 +45,8 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
     setIsCreateOpen(false);
     setIsEditOpen(false);
     setEditingCompany(null);
+    setIsDeleteOpen(false);
+    setDeletingCompany(null);
     setSuccessMessage(null);
     setCreatedCompanyId(null);
   });
@@ -73,6 +79,23 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
     setCreatedCompanyId(null);
     setEditingCompany(company);
     setIsEditOpen(true);
+  }
+
+  function openDelete(company: Company, opener: HTMLElement | null) {
+    deleteOpenerRef.current = opener;
+    setSuccessMessage(null);
+    setCreatedCompanyId(null);
+    setDeletingCompany(company);
+    setIsDeleteOpen(true);
+  }
+
+  function handleDeleted() {
+    setIsDeleteOpen(false);
+    setDeletingCompany(null);
+    setCreatedCompanyId(null);
+    setSuccessMessage("Empresa eliminada");
+    // Deleting the last company of a page leaves it empty: step back to the previous page.
+    if (companies.length <= 1 && page > 1) setPage(page - 1);
   }
 
   function handleUpdated() {
@@ -108,6 +131,9 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
       />
     );
   }
+
+  // Row actions exist only for `EDITOR`; viewers get no menu.
+  const rowActions = isEditor ? { onEdit: openEdit, onDelete: openDelete } : undefined;
 
   function content() {
     if (showSkeleton) {
@@ -148,7 +174,7 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
                 </div>
               </div>
             }
-            onEdit={isEditor ? openEdit : undefined}
+            actions={rowActions}
           />
         </div>
         <div className="flex flex-col gap-3 @[40rem]:hidden">
@@ -156,7 +182,7 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
           <CompaniesCardList
             companies={companies}
             createdCompanyId={createdCompanyId}
-            onEdit={isEditor ? openEdit : undefined}
+            actions={rowActions}
           />
           {isEditor && <p className="text-xs leading-4 font-medium text-muted-foreground">{EDITABLE_NAMES_NOTE}</p>}
           {pagination("stacked")}
@@ -184,6 +210,13 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
             onOpenChange={setIsCreateOpen}
             open={isCreateOpen}
             openerRef={createOpenerRef}
+          />
+          <DeleteCompanyDialog
+            company={deletingCompany}
+            onDeleted={handleDeleted}
+            onOpenChange={setIsDeleteOpen}
+            open={isDeleteOpen}
+            openerRef={deleteOpenerRef}
           />
           <EditCompanyContainer
             company={editingCompany}
