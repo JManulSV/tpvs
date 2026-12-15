@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { useRecordHistory } from "../../hooks/use-records";
@@ -16,21 +16,6 @@ import {
 } from "../../utils/history";
 
 const PAGE_SIZE = 20;
-
-function HistoryCard({ children }: { children: ReactNode }) {
-  return (
-    <section
-      aria-labelledby="record-history-heading"
-      className="space-y-4 rounded-lg border bg-card p-5 shadow-card"
-    >
-      <div className="space-y-1">
-        <h2 className="text-base/6 font-semibold" id="record-history-heading">Historial de cambios</h2>
-        <p className="text-xs/4 text-muted-foreground">Quién cambió qué y por qué. No se puede editar.</p>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 type HistoryEventViewProps = {
   entry: RecordHistoryEntry;
@@ -108,79 +93,107 @@ function HistoryEvent({ entry, isLast }: { entry: RecordHistoryEntry; isLast: bo
   );
 }
 
+/**
+ * The history card. It starts collapsed: the list is mounted, and so its request is sent,
+ * only when the user opens it. Closing it unmounts the list.
+ */
 export function RecordHistoryPanel({ recordId }: { recordId: number }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  return (
+    <section aria-labelledby="record-history-heading" className="space-y-4 rounded-lg border bg-card p-5 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-base/6 font-semibold" id="record-history-heading">Historial de cambios</h2>
+          <p className="text-xs/4 text-muted-foreground">Quién cambió qué y por qué. No se puede editar.</p>
+        </div>
+        <Button
+          aria-controls={panelId}
+          aria-expanded={open}
+          className="min-h-10 md:min-h-9 text-xs"
+          onClick={() => setOpen((current) => !current)}
+          type="button"
+          variant="outline"
+        >
+          {open ? "Ocultar historial" : "Ver historial"}
+        </Button>
+      </div>
+      <div hidden={!open} id={panelId}>
+        {open && <RecordHistoryList recordId={recordId} />}
+      </div>
+    </section>
+  );
+}
+
+/** The paginated events. Requests the history on mount. */
+export function RecordHistoryList({ recordId }: { recordId: number }) {
   const [page, setPage] = useState(1);
   const historyQuery = useRecordHistory(recordId, { page, per_page: PAGE_SIZE });
 
   if (historyQuery.isPending) {
     return (
-      <HistoryCard>
-        <p aria-live="polite" className="text-sm text-muted-foreground" role="status">
-          Cargando historial…
-        </p>
-      </HistoryCard>
+      <p aria-live="polite" className="text-sm text-muted-foreground" role="status">
+        Cargando historial…
+      </p>
     );
   }
 
   if (historyQuery.isError) {
     return (
-      <HistoryCard>
-        <div className="space-y-3" role="alert">
-          <p className="text-sm text-status-error">{historyQuery.error.message}</p>
-          <Button
-            className="min-h-11 md:min-h-10"
-            onClick={() => void historyQuery.refetch()}
-            type="button"
-            variant="outline"
-          >
-            Reintentar
-          </Button>
-        </div>
-      </HistoryCard>
+      <div className="space-y-3" role="alert">
+        <p className="text-sm text-status-error">{historyQuery.error.message}</p>
+        <Button
+          className="min-h-11 md:min-h-10"
+          onClick={() => void historyQuery.refetch()}
+          type="button"
+          variant="outline"
+        >
+          Reintentar
+        </Button>
+      </div>
     );
   }
 
   const { data: entries, meta } = historyQuery.data;
 
-  return (
-    <HistoryCard>
-      {entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sin cambios registrados.</p>
-      ) : (
-        <>
-          <ol>
-            {entries.map((entry, index) => (
-              <HistoryEvent entry={entry} isLast={index === entries.length - 1} key={entry.id} />
-            ))}
-          </ol>
+  if (entries.length === 0) {
+    return <p className="text-sm text-muted-foreground">Sin cambios registrados.</p>;
+  }
 
-          {meta.last_page > 1 && (
-            <nav aria-label="Paginación del historial" className="flex flex-wrap items-center justify-end gap-3">
-              <Button
-                className="min-h-11 md:min-h-10"
-                disabled={meta.current_page <= 1}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                type="button"
-                variant="outline"
-              >
-                Anterior
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Página {meta.current_page} de {meta.last_page}
-              </span>
-              <Button
-                className="min-h-11 md:min-h-10"
-                disabled={meta.current_page >= meta.last_page}
-                onClick={() => setPage((current) => Math.min(meta.last_page, current + 1))}
-                type="button"
-                variant="outline"
-              >
-                Siguiente
-              </Button>
-            </nav>
-          )}
-        </>
+  return (
+    <>
+      <ol>
+        {entries.map((entry, index) => (
+          <HistoryEvent entry={entry} isLast={index === entries.length - 1} key={entry.id} />
+        ))}
+      </ol>
+
+      {meta.last_page > 1 && (
+        <nav aria-label="Paginación del historial" className="flex flex-wrap items-center justify-end gap-3">
+          <Button
+            className="min-h-11 md:min-h-10"
+            disabled={meta.current_page <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+            type="button"
+            variant="outline"
+          >
+            Anterior
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Página {meta.current_page} de {meta.last_page}
+          </span>
+          <Button
+            className="min-h-11 md:min-h-10"
+            disabled={meta.current_page >= meta.last_page}
+            onClick={() => setPage((current) => Math.min(meta.last_page, current + 1))}
+            type="button"
+            variant="outline"
+          >
+            Siguiente
+          </Button>
+        </nav>
       )}
-    </HistoryCard>
+    </>
   );
 }
