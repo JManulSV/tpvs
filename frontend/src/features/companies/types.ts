@@ -13,6 +13,22 @@ export type CompanyDetail = {
   created_at: string;
 };
 
+import type { RecordStatus } from "@/lib/status";
+
+export type CompanyDeletionImpact = {
+  company: { id: number; name: string };
+  records_total: number;
+  /** Only statuses that have records appear. */
+  records_by_status: Partial<Record<RecordStatus, number>>;
+  deliveries_count: number;
+  images_count: number;
+  history_events_count: number;
+};
+
+export type CompanyDeletionImpactResponse = {
+  data: CompanyDeletionImpact;
+};
+
 export type CompanyListParams = {
   search?: string;
   page?: number;

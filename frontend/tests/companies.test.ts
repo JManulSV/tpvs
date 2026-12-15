@@ -4,6 +4,8 @@ vi.mock("@/lib/api-client", () => ({
   apiClient: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -20,6 +22,7 @@ import {
 } from "@/features/companies/utils";
 import { companyFormSchema } from "@/features/companies/schemas/company.schema";
 import { companiesService } from "@/features/companies/services/companies.service";
+import { CompaniesApiError } from "@/features/companies/types";
 
 const apiClientMock = vi.mocked(apiClient);
 
@@ -155,6 +158,66 @@ describe("companies service", () => {
       validationErrors: {
         name: ["A company with this name already exists."],
       },
+    });
+  });
+});
+
+describe("companies service: update and delete", () => {
+  it("renames a company through the same-origin PUT and returns the updated company", async () => {
+    apiClientMock.put.mockResolvedValueOnce({
+      data: { data: { id: 7, name: "Acme S.A.", created_at: "2026-01-12T17:04:11.000000Z" } },
+    });
+
+    await expect(companiesService.update(7, "Acme S.A.")).resolves.toEqual({
+      id: 7,
+      name: "Acme S.A.",
+      created_at: "2026-01-12T17:04:11.000000Z",
+    });
+    expect(apiClientMock.put).toHaveBeenCalledWith("companies/7", { name: "Acme S.A." });
+  });
+
+  it("keeps Laravel's duplicate-name details when a rename is rejected", async () => {
+    apiClientMock.put.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          message: "The given data was invalid.",
+          errors: { name: ["A company with this name already exists."] },
+        },
+      },
+    });
+
+    const error = await companiesService.update(7, "beta").catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(CompaniesApiError);
+    expect((error as CompaniesApiError).status).toBe(422);
+    expect((error as CompaniesApiError).validationErrors).toEqual({
+      name: ["A company with this name already exists."],
+    });
+  });
+
+  it("reads the deletion impact summary", async () => {
+    const impact = {
+      company: { id: 7, name: "Acme" },
+      records_total: 5,
+      records_by_status: { CONFIRMED: 3, NEEDS_REVIEW: 1, CANCELED: 1 },
+      deliveries_count: 2,
+      images_count: 4,
+      history_events_count: 17,
+    };
+    apiClientMock.get.mockResolvedValueOnce({ data: { data: impact } });
+
+    await expect(companiesService.getDeletionImpact(7)).resolves.toEqual(impact);
+    expect(apiClientMock.get).toHaveBeenCalledWith("companies/7/deletion-impact");
+  });
+
+  it("sends the typed confirmation name in the DELETE body", async () => {
+    apiClientMock.delete.mockResolvedValueOnce({ status: 204, data: "" });
+
+    await expect(companiesService.delete(7, "Acme")).resolves.toBeUndefined();
+    expect(apiClientMock.delete).toHaveBeenCalledWith("companies/7", {
+      data: { confirm_name: "Acme" },
     });
   });
 });
