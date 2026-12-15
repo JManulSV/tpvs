@@ -9,7 +9,7 @@ import { FormField, fieldErrorProps } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { useCompanies } from "@/features/companies/hooks/use-companies";
 import { formatMoney } from "@/lib/format";
-import { cardSurface, fieldControl } from "@/lib/styles";
+import { cardSurface, fieldControl, textareaControl } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { recordKeys, useCreateRecord, useUpdateRecord } from "../../hooks/use-records";
 import { manualRecordFormSchema, type ManualRecordFormValues } from "../../schemas/record.schema";
@@ -328,6 +328,20 @@ export function ManualRecordForm(props: ManualRecordFormProps) {
               </p>
             )}
 
+            {isEdit && (
+              <FormField id="manual-record-reason" label="Motivo de la edición (opcional)">
+                <textarea
+                  className={cn(textareaControl, "min-h-0 resize-y")}
+                  disabled={isSubmitting}
+                  id="manual-record-reason"
+                  maxLength={2000}
+                  onChange={(event) => setEditReason(event.target.value)}
+                  rows={1}
+                  value={editReason}
+                />
+              </FormField>
+            )}
+
             <div className="flex flex-wrap justify-end gap-3">
               <Button disabled={isSubmitting} onClick={cancel} type="button" variant="outline">
                 Cancelar
@@ -345,8 +359,6 @@ export function ManualRecordForm(props: ManualRecordFormProps) {
                 dirtyCount={dirtyCount}
                 isSubmitting={isSubmitting}
                 onDiscard={discardChanges}
-                onReasonChange={setEditReason}
-                reason={editReason}
               />
             )}
           </div>

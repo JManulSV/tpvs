@@ -1,59 +1,43 @@
-import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
-import { aboveBottomNav, textareaControl } from "@/lib/styles";
+import { aboveBottomNav } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 type CorrectionSaveBarProps = {
   dirtyCount: number;
-  reason: string;
-  onReasonChange: (reason: string) => void;
   onDiscard: () => void;
   canSave: boolean;
   isSubmitting: boolean;
 };
 
-/** Fixed bar for a record edit: unsaved change count, required reason and save. Submits the parent form. */
-export function CorrectionSaveBar({
-  dirtyCount,
-  reason,
-  onReasonChange,
-  onDiscard,
-  canSave,
-  isSubmitting,
-}: CorrectionSaveBarProps) {
+/**
+ * Bar for a record edit: unsaved change count, discard and save. It follows the screen
+ * like the delivery action bar. Submits the parent form; the optional reason lives in the form.
+ */
+export function CorrectionSaveBar({ dirtyCount, onDiscard, canSave, isSubmitting }: CorrectionSaveBarProps) {
   return (
     <>
-      <div aria-hidden className="h-44" />
+      {/* Mobile only: keeps the end of the form visible above the fixed bar. */}
+      <div aria-hidden className="h-24 md:hidden" />
       <div
         aria-label="Guardar corrección"
         className={cn(
-          "fixed inset-x-4 z-40 mx-auto max-w-6xl space-y-3 rounded-lg border bg-card p-4 shadow-card md:bottom-4",
+          "fixed inset-x-4 z-40 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border bg-card px-4 py-3 shadow-popover",
           aboveBottomNav,
+          "md:sticky md:inset-x-auto md:bottom-4 md:px-5 md:py-3.5",
         )}
         role="region"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="text-sm font-medium">
-            {dirtyCount} {dirtyCount === 1 ? "cambio sin guardar" : "cambios sin guardar"}
-          </p>
-          <div className="flex gap-2">
-            <Button disabled={isSubmitting} onClick={onDiscard} type="button" variant="outline">
-              Descartar
-            </Button>
-            <Button disabled={isSubmitting || !canSave} type="submit">
-              {isSubmitting ? "Guardando…" : "Guardar corrección"}
-            </Button>
-          </div>
+        <p aria-live="polite" className="text-sm font-medium">
+          {dirtyCount} {dirtyCount === 1 ? "cambio sin guardar" : "cambios sin guardar"}
+        </p>
+        <div className="flex gap-2">
+          <Button disabled={isSubmitting} onClick={onDiscard} type="button" variant="outline">
+            Descartar
+          </Button>
+          <Button disabled={isSubmitting || !canSave} type="submit">
+            {isSubmitting ? "Guardando…" : "Guardar corrección"}
+          </Button>
         </div>
-        <FormField id="manual-record-reason" label="Motivo de la corrección (opcional)">
-          <textarea
-            className={cn(textareaControl, "min-h-16")}
-            id="manual-record-reason"
-            maxLength={2000}
-            onChange={(event) => onReasonChange(event.target.value)}
-            value={reason}
-          />
-        </FormField>
       </div>
     </>
   );
