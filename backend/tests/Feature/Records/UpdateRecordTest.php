@@ -390,7 +390,7 @@ class UpdateRecordTest extends TestCase
         $this->assertDatabaseCount('record_details', 1);
     }
 
-    public function test_record_replacement_requires_full_valid_payload_and_reason(): void
+    public function test_record_replacement_requires_full_valid_payload(): void
     {
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $record = $this->createRecordWithDetails();
@@ -400,12 +400,74 @@ class UpdateRecordTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'company_id', 'year', 'week', 'week_start_date', 'week_end_date',
-                'commission_percentage', 'details', 'reason',
-            ]);
+                'commission_percentage', 'details',
+            ])
+            ->assertJsonMissingValidationErrors(['reason']);
+    }
+
+    public function test_record_replacement_accepts_missing_or_blank_reason_and_stores_empty_string(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = $this->createRecordWithDetails();
 
         $payload = $this->validManualRecordPayload($record->company_id);
-        $payload['reason'] = '   ';
+        unset($payload['reason']);
         $payload['details'][0]['income'] = '20.00';
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/records/'.$record->id, $payload)
+            ->assertOk()
+            ->assertJsonPath('data.status', RecordStatus::NEEDS_REVIEW->value);
+
+        $this->assertSame('', $this->latestHistoryEvent($record)->reason);
+
+        $payload['details'][0]['income'] = '30.00';
+        $payload['reason'] = '   ';
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/records/'.$record->id, $payload)
+            ->assertOk();
+
+        $this->assertSame('', $this->latestHistoryEvent($record)->reason);
+        $this->assertDatabaseHas('record_details', [
+            'record_id' => $record->id,
+            'income' => '30.00',
+        ]);
+    }
+
+    public function test_reopening_confirmed_record_without_reason_logs_empty_reason(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = $this->createRecordWithDetails(null, [
+            'status' => RecordStatus::CONFIRMED,
+            'year' => 2026,
+            'week' => 38,
+            'week_start_date' => '2026-09-14',
+            'week_end_date' => '2026-09-20',
+        ], ['affiliation' => 'AFF-123']);
+        $payload = $this->validManualRecordPayload($record->company_id);
+        $payload['details'][0]['income'] = '120.00';
+        unset($payload['reason']);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/records/'.$record->id, $payload)
+            ->assertOk()
+            ->assertJsonPath('data.status', RecordStatus::NEEDS_REVIEW->value);
+
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, '', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['details[1].income', '100.00', '120.00'],
+        ], $editor->id);
+    }
+
+    public function test_record_replacement_rejects_reason_longer_than_2000_characters(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = $this->createRecordWithDetails();
+
+        $payload = $this->validManualRecordPayload($record->company_id);
+        $payload['details'][0]['income'] = '20.00';
+        $payload['reason'] = str_repeat('a', 2001);
 
         $this->actingAs($editor, 'web')
             ->putJson('/api/records/'.$record->id, $payload)
@@ -413,7 +475,6 @@ class UpdateRecordTest extends TestCase
             ->assertJsonValidationErrors(['reason']);
 
         $this->assertNoHistoryWritten();
-        $this->assertDatabaseCount('record_details', 1);
         $this->assertDatabaseHas('record_details', [
             'record_id' => $record->id,
             'income' => '100.00',

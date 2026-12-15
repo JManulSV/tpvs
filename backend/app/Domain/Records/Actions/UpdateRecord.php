@@ -73,7 +73,7 @@ class UpdateRecord
                 $record,
                 $this->historyAction($record, $wasConfirmed),
                 $userId,
-                $validated['reason'],
+                $validated['reason'] ?? '',
                 $wasConfirmed
                     ? [$this->recordHistory->statusChange(RecordStatus::CONFIRMED, RecordStatus::NEEDS_REVIEW), ...$changes]
                     : $changes,

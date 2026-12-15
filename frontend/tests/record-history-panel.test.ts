@@ -1,7 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { HistoryEventView, RecordHistoryPanel } from "@/features/records/components/detail/record-history-panel";
+import {
+  HistoryEventView,
+  RecordHistoryList,
+  RecordHistoryPanel,
+} from "@/features/records/components/detail/record-history-panel";
 import type { RecordHistoryChange, RecordHistoryEntry } from "@/features/records/types";
 import {
   HISTORY_VISIBLE_CHANGES,
@@ -10,19 +14,23 @@ import {
   splitHistoryChanges,
 } from "@/features/records/utils/history";
 
-const historyState: { entries: RecordHistoryEntry[] } = { entries: [] };
+// `requests` counts the calls to the history query: the panel must not make one while collapsed.
+const historyState: { entries: RecordHistoryEntry[]; requests: number } = { entries: [], requests: 0 };
 
 vi.mock("@/features/records/hooks/use-records", () => ({
-  useRecordHistory: () => ({
-    data: {
-      data: historyState.entries,
-      meta: { current_page: 1, last_page: 1, per_page: 20, total: historyState.entries.length },
-    },
-    error: null,
-    isError: false,
-    isPending: false,
-    refetch: () => undefined,
-  }),
+  useRecordHistory: () => {
+    historyState.requests += 1;
+    return {
+      data: {
+        data: historyState.entries,
+        meta: { current_page: 1, last_page: 1, per_page: 20, total: historyState.entries.length },
+      },
+      error: null,
+      isError: false,
+      isPending: false,
+      refetch: () => undefined,
+    };
+  },
 }));
 
 function change(field_name: string, previous_value: string | null, new_value: string | null): RecordHistoryChange {
@@ -112,6 +120,17 @@ describe("splitHistoryChanges", () => {
 });
 
 describe("HistoryEventView", () => {
+  it("shows no reason line for an event saved without a reason (SPEC 36)", () => {
+    const html = renderEvent(entry({
+      action: "record_reviewed",
+      reason: "",
+      changes: [change("details[1].income", "100.00", "120.00")],
+    }));
+
+    expect(html).toContain("Revisión antes de confirmar");
+    expect(html).not.toContain("Motivo:");
+  });
+
   it("shows the action, user and reason once, then every change", () => {
     const html = renderEvent(entry({
       action: "record_reopened",
@@ -182,13 +201,30 @@ describe("HistoryEventView", () => {
 });
 
 describe("RecordHistoryPanel", () => {
-  it("renders one item per event, collapsed on load", () => {
+  it("starts collapsed: no events, no request, and a closed toggle", () => {
+    historyState.entries = [
+      entry({ id: 2, action: "record_confirmed", changes: [change("status", "NEEDS_REVIEW", "CONFIRMED")] }),
+    ];
+    historyState.requests = 0;
+
+    const html = renderToStaticMarkup(createElement(RecordHistoryPanel, { recordId: 42 }));
+
+    expect(html).toContain("Historial de cambios");
+    expect(html).toContain("Ver historial");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("Registro confirmado");
+    expect(historyState.requests).toBe(0);
+  });
+});
+
+describe("RecordHistoryList", () => {
+  it("renders one item per event, newest first", () => {
     historyState.entries = [
       entry({ id: 2, action: "record_confirmed", changes: [change("status", "NEEDS_REVIEW", "CONFIRMED")] }),
       entry({ id: 1, action: "record_reviewed", changes: incomeChanges(7) }),
     ];
 
-    const html = renderToStaticMarkup(createElement(RecordHistoryPanel, { recordId: 42 }));
+    const html = renderToStaticMarkup(createElement(RecordHistoryList, { recordId: 42 }));
 
     expect(html.indexOf("Registro confirmado")).toBeLessThan(html.indexOf("Revisión antes de confirmar"));
     expect(count(html, "Ana Editora")).toBe(2);
@@ -199,6 +235,6 @@ describe("RecordHistoryPanel", () => {
   it("shows the empty state", () => {
     historyState.entries = [];
 
-    expect(renderToStaticMarkup(createElement(RecordHistoryPanel, { recordId: 42 }))).toContain("Sin cambios registrados.");
+    expect(renderToStaticMarkup(createElement(RecordHistoryList, { recordId: 42 }))).toContain("Sin cambios registrados.");
   });
 });

@@ -39,7 +39,7 @@ export const manualRecordFormSchema = manualRecordFormBaseSchema.superRefine(val
 
 export const updateManualRecordFormSchema = z.object({
   ...manualRecordFormBaseSchema.shape,
-  reason: z.string().trim().min(1, "El motivo de la edición es obligatorio.").max(2000),
+  reason: z.string().trim().max(2000),
 }).superRefine(validateBusinessDateRange);
 
 export type ManualRecordFormValues = z.infer<typeof manualRecordFormSchema>;

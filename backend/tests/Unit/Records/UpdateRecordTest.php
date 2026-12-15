@@ -64,6 +64,21 @@ class UpdateRecordTest extends TestCase
         app(UpdateRecord::class)->handle($record, $this->payload($record, income: '1000.00'), User::factory()->create()->id);
     }
 
+    public function test_an_update_without_reason_writes_an_event_with_an_empty_reason(): void
+    {
+        $user = User::factory()->create();
+        $record = $this->confirmedRecord();
+        $payload = $this->payload($record, income: '2000.00');
+        unset($payload['reason']);
+
+        app(UpdateRecord::class)->handle($record, $payload, $user->id);
+
+        $this->assertSingleHistoryEvent($record, HistoryAction::RECORD_REOPENED, '', [
+            ['status', RecordStatus::CONFIRMED->value, RecordStatus::NEEDS_REVIEW->value],
+            ['details[1].income', '1000.00', '2000.00'],
+        ], $user->id);
+    }
+
     private function confirmedRecord(): Record
     {
         $record = Record::factory()->for(Company::factory())->create([

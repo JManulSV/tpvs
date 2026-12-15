@@ -249,3 +249,22 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 **Acceptance criteria review:** every criterion has a test, a browser check, or a command that verifies it. The last gaps were closed with tests: `401` on `deletion-impact`, the image job in `PROCESSING`, records and dashboard without a deleted company, and the Excel export showing the new name. **Final backend run:** `make test` passes with 574 tests (3124 assertions).
 
 **Checks:** `make test` passed (574 tests); Pint passed on the changed backend files; the frontend `npm test` (359 tests), `npm run lint`, `npx tsc --noEmit` and `npm run build` passed.
+
+## Optional edit reason, compact save bar, and collapsed history (SPEC 36)
+
+**Browser checkpoint.** Playwright drove the local stack (Next.js dev server, BFF, Laravel) against the development database as `editor@test.com`. The only write was a throwaway manual record, `ALCALDE`, week 50 of 2026 (record 37), created for this check. It is left in the development data as `NEEDS_REVIEW`; deleting it belongs to SPEC 37. Some Playwright clicks did not register, so DOM clicks were used.
+
+| Check | Role | Result |
+| --- | --- | --- |
+| History collapsed on load: «Ver historial», no `/history` request | `EDITOR` | passed |
+| «Ver historial» sends one `GET /history?page=1&per_page=20` (200), `aria-expanded` true, 17 events; «Ocultar historial» closes it and unmounts the list | `EDITOR` | passed |
+| Edit form: «Motivo de la edición (opcional)», `maxLength` 2000; no save bar without changes | `EDITOR` | passed |
+| One change at 1280 px: save bar `sticky`, one row (70 px), «Guardar corrección» enabled with an empty reason | `EDITOR` | passed |
+| 390 px: save bar `fixed` above `AppBottomNav`; with the form end in view, the reason field and «Cancelar» are visible and not covered | `EDITOR` | passed |
+| «Descartar» hides the save bar and empties the reason; only `GET` requests in the session before saving | `EDITOR` | passed |
+| Save without reason on a `CONFIRMED` record: `PUT /api/records/37` → 200, record shows «Pendiente de revisión» | `EDITOR` | passed |
+| History shows «Registro reabierto» with the status and income changes and no «Motivo:» line; the API returns `reason: ""` | `EDITOR` | passed |
+
+**Checks:** `make test` passed (578 tests, 3137 assertions); `npm test` passed (360 tests); `npm run build`, `npx tsc --noEmit` and `npm run lint` passed; Pint passed on the changed backend files.
+
+**Not checked in the browser:** a save with a reason longer than 2000 characters returns `422`. The field's `maxLength` prevents typing it in the UI, so the case is covered by `UpdateRecordTest` only.

@@ -36,7 +36,7 @@ Tests
 2. The backend validates that dates exist and that the start date is not after the end date. It does not impose ISO week rules or weekday boundaries. It also requires the percentage (0–100) and a total income no greater than `9999999999.99`.
 3. `RecordFinancials` calculates the commission once over the total income, using decimal arithmetic and `ROUND_HALF_UP`, then calculates the return as total income minus commission. There is no per-movement or fixed commission.
 4. A transaction persists the Record as `source=MANUAL`, `status=CONFIRMED` with its percentage, commission, and return, its RecordDetails, and a single history event (`record_created` with a `status` change from null to `CONFIRMED`, authenticated user, reason `Registro creado manualmente`). No Image, AIProcessing, or AI job is created.
-5. An Editor may replace the full aggregate while it is `MANUAL` in `NEEDS_REVIEW` or `CONFIRMED`. Replacement requires a reason and writes one history event with one change per changed field. In `NEEDS_REVIEW` the event is `record_corrected`, because a manual record was `CONFIRMED` at creation; with no differences it has no changes.
+5. An Editor may replace the full aggregate while it is `MANUAL` in `NEEDS_REVIEW` or `CONFIRMED`. Replacement accepts an optional reason and writes one history event with one change per changed field. In `NEEDS_REVIEW` the event is `record_corrected`, because a manual record was `CONFIRMED` at creation; with no differences it has no changes.
 6. A `CONFIRMED` replacement with changes writes a `record_reopened` event (the `status` change `CONFIRMED -> NEEDS_REVIEW` first, then the field diff) and leaves the record in `NEEDS_REVIEW`; a no-change `CONFIRMED` replacement returns `422 RECORD_UPDATE_NO_CHANGES` and writes nothing. The Record, details, and event are committed together under a row lock.
 7. The explicit confirmation endpoint remains for records that start in `NEEDS_REVIEW`, such as AI-assisted capture or a reopened confirmed record. It is not an extra step for valid first-time manual capture.
 
@@ -80,12 +80,12 @@ Tests
 
 1. An IMAGE Record reaches `NEEDS_REVIEW` after a usable extraction, or `ERROR` after a definitive failure.
 2. The Editor opens the Record, sees its status, authorized image, safe AI issues, and the currently persisted business data.
-3. To correct a `NEEDS_REVIEW` Record, the Editor submits the complete aggregate (`company_id`, business period, ordered movements, and a reason) through the existing replacement endpoint.
+3. To correct a `NEEDS_REVIEW` Record, the Editor submits the complete aggregate (`company_id`, business period, ordered movements, and an optional reason) through the existing replacement endpoint.
 4. Laravel rechecks state, validates the complete aggregate, recalculates financial values, replaces the details, and writes one event with the reason and one change per changed field: `record_reviewed` while the Record was never `CONFIRMED`, `record_corrected` after. A no-change replacement in `NEEDS_REVIEW` writes the same event with no changes. `source`, `status`, Image, and `AIProcessing` remain unchanged.
 5. The Editor confirms a `NEEDS_REVIEW` Record only after backend validation succeeds. Confirmation transactionally sets `CONFIRMED` and writes a `record_confirmed` event with the `status` change and the source-appropriate reason. AI issues are review signals and do not block a complete, valid aggregate.
 6. The Editor may cancel a `NEEDS_REVIEW` or `ERROR` Record with a reason. Cancellation transactionally sets `CANCELED` and writes a `record_canceled` event with the `status` change from the prior state and the reason. Image and AI evidence are preserved.
 7. For `ERROR`, the Editor may instead use the existing manual retry, which performs one provider call per request. Retry remains unavailable for other states.
-8. A `CONFIRMED` Record is not edited in place. The Editor replaces the aggregate with a reason; Laravel writes one `record_reopened` event with `status` `CONFIRMED -> NEEDS_REVIEW` and the field diff, and leaves the Record in `NEEDS_REVIEW`. The Editor then confirms it again in a separate action. A no-change replacement is rejected with `422 RECORD_UPDATE_NO_CHANGES` and does not reopen the record.
+8. A `CONFIRMED` Record is not edited in place. The Editor replaces the aggregate, with an optional reason; Laravel writes one `record_reopened` event with `status` `CONFIRMED -> NEEDS_REVIEW` and the field diff, and leaves the Record in `NEEDS_REVIEW`. The Editor then confirms it again in a separate action. A no-change replacement is rejected with `422 RECORD_UPDATE_NO_CHANGES` and does not reopen the record.
 9. The UI never auto-confirms, never treats AI output as financial authority, and disables actions that are not valid for the current role or state.
 
 **Database changes:** Record status, replaced `record_details`, and one history event with its changes for creation, correction, reopening, confirmation, or cancellation. Reopening and correction preserve `Image`, private files, and `AIProcessing`.
@@ -137,7 +137,7 @@ Confirmation requires an authorized human, valid business data, and the `NEEDS_R
 CONFIRMED -> NEEDS_REVIEW -> CONFIRMED
 ```
 
-A replacement of a `CONFIRMED` Record requires a different aggregate and a reason. Laravel writes one `record_reopened` event in the same transaction, with the `status` change `CONFIRMED -> NEEDS_REVIEW` first and then one change per modified field, preserving `source`, Image, and `AIProcessing`. The Record remains in `NEEDS_REVIEW` until the Editor confirms it again. A no-change replacement returns `422 RECORD_UPDATE_NO_CHANGES`, keeps `CONFIRMED`, and writes no history.
+A replacement of a `CONFIRMED` Record requires a different aggregate; the reason is optional. Laravel writes one `record_reopened` event in the same transaction, with the `status` change `CONFIRMED -> NEEDS_REVIEW` first and then one change per modified field, preserving `source`, Image, and `AIProcessing`. The Record remains in `NEEDS_REVIEW` until the Editor confirms it again. A no-change replacement returns `422 RECORD_UPDATE_NO_CHANGES`, keeps `CONFIRMED`, and writes no history.
 
 ## Delivery
 
