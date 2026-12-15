@@ -13,6 +13,7 @@ import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { getCompanyRecordsHref, getCompanyRowLabel } from "../utils";
 import type { Company } from "../types";
+import { CompanyActionsMenu } from "./company-actions-menu";
 import { CompanyMark, NewCompanyBadge } from "./company-mark";
 
 const headClass =
@@ -24,10 +25,13 @@ export function CompaniesTable({
   companies,
   createdCompanyId,
   footer,
+  onEdit,
 }: {
   companies: Company[];
   createdCompanyId: number | null;
   footer?: ReactNode;
+  /** Present only for `EDITOR`, which adds the actions menu to each row. */
+  onEdit?: (company: Company, opener: HTMLElement | null) => void;
 }) {
   return (
     <section
@@ -48,7 +52,12 @@ export function CompaniesTable({
         </TableHeader>
         <TableBody>
           {companies.map((company) => (
-            <CompanyRow company={company} isNew={company.id === createdCompanyId} key={company.id} />
+            <CompanyRow
+              company={company}
+              isNew={company.id === createdCompanyId}
+              key={company.id}
+              onEdit={onEdit}
+            />
           ))}
         </TableBody>
       </Table>
@@ -57,7 +66,15 @@ export function CompaniesTable({
   );
 }
 
-function CompanyRow({ company, isNew }: { company: Company; isNew: boolean }) {
+function CompanyRow({
+  company,
+  isNew,
+  onEdit,
+}: {
+  company: Company;
+  isNew: boolean;
+  onEdit?: (company: Company, opener: HTMLElement | null) => void;
+}) {
   return (
     <TableRow className={cn("relative h-16", isNew && "bg-accent hover:bg-accent")}>
       <TableCell className={cellClass}>
@@ -86,9 +103,12 @@ function CompanyRow({ company, isNew }: { company: Company; isNew: boolean }) {
         {formatShortDate(company.created_at)}
       </TableCell>
       <TableCell className={cellClass}>
-        <span className="flex items-center justify-end gap-1 text-[13px] leading-4 font-semibold text-accent-foreground">
-          Ver registros
-          <ChevronRight aria-hidden="true" className="size-4" />
+        <span className="flex items-center justify-end gap-2">
+          <span className="flex items-center gap-1 text-[13px] leading-4 font-semibold text-accent-foreground">
+            Ver registros
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </span>
+          {onEdit && <CompanyActionsMenu company={company} onEdit={onEdit} />}
         </span>
       </TableCell>
     </TableRow>

@@ -4,19 +4,34 @@ import { useCallback, useRef, useState, type RefObject } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useCreateCompany } from "../hooks/use-companies";
 import type { CompanyDetail } from "../types";
 import { CreateCompanyForm } from "./create-company-form";
 
-type CreateCompanyContainerProps = {
+type CompanyFormContainerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: (company: CompanyDetail) => void;
   /** Button that opened the form; focus returns to it on close. */
   openerRef: RefObject<HTMLElement | null>;
+  mode: "create" | "edit";
+  initialName?: string;
+  onSave: (name: string) => Promise<CompanyDetail>;
+  onSaved: (company: CompanyDetail) => void;
 };
 
-/** `Dialog` from `md`, bottom `Sheet` below it. It cannot be dismissed while a request is pending. */
-export function CreateCompanyContainer({ open, onOpenChange, onCreated, openerRef }: CreateCompanyContainerProps) {
+/**
+ * Shared shell for the company form: `Dialog` from `md`, bottom `Sheet` below it.
+ * It cannot be dismissed while a request is pending.
+ */
+export function CompanyFormContainer({
+  open,
+  onOpenChange,
+  openerRef,
+  mode,
+  initialName,
+  onSave,
+  onSaved,
+}: CompanyFormContainerProps) {
   const isMobile = useIsMobile();
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -29,10 +44,13 @@ export function CreateCompanyContainer({ open, onOpenChange, onCreated, openerRe
 
   const form = (
     <CreateCompanyForm
+      initialName={initialName}
       inputRef={nameInputRef}
       layout={isMobile ? "sheet" : "dialog"}
+      mode={mode}
       onCancel={() => onOpenChange(false)}
-      onCreated={onCreated}
+      onSave={onSave}
+      onSaved={onSaved}
       onSubmittingChange={handleSubmittingChange}
     />
   );
@@ -65,5 +83,27 @@ export function CreateCompanyContainer({ open, onOpenChange, onCreated, openerRe
         {form}
       </DialogContent>
     </Dialog>
+  );
+}
+
+type CreateCompanyContainerProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (company: CompanyDetail) => void;
+  openerRef: RefObject<HTMLElement | null>;
+};
+
+export function CreateCompanyContainer({ open, onOpenChange, onCreated, openerRef }: CreateCompanyContainerProps) {
+  const createCompany = useCreateCompany();
+
+  return (
+    <CompanyFormContainer
+      mode="create"
+      onOpenChange={onOpenChange}
+      onSave={(name) => createCompany.mutateAsync(name)}
+      onSaved={onCreated}
+      open={open}
+      openerRef={openerRef}
+    />
   );
 }

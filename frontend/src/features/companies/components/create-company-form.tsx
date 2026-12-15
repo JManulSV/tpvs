@@ -11,7 +11,6 @@ import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { getCompanyNameErrorMessage } from "../utils";
-import { useCreateCompany } from "../hooks/use-companies";
 import { companyFormSchema, type CompanyFormValues } from "../schemas/company.schema";
 import { CompaniesApiError, type CompanyDetail } from "../types";
 
@@ -19,27 +18,63 @@ const NAME_INPUT_ID = "company-name";
 const NAME_HELP_ID = "company-name-help";
 const NAME_ERROR_ID = "company-name-error";
 
+type CompanyFormMode = "create" | "edit";
+
 type CreateCompanyFormProps = {
+  /** `create` starts empty; `edit` starts with `initialName`. */
+  mode: CompanyFormMode;
+  initialName?: string;
   /** `dialog`: actions aligned to the right. `sheet`: stacked, full width. */
   layout: "dialog" | "sheet";
   /** Lets the container focus the input when it opens. */
   inputRef?: RefObject<HTMLInputElement | null>;
   onCancel: () => void;
-  onCreated: (company: CompanyDetail) => void;
+  /** Sends the trimmed name to the API (create or update). */
+  onSave: (name: string) => Promise<CompanyDetail>;
+  onSaved: (company: CompanyDetail) => void;
   /** The container must not close while the request is in flight. */
   onSubmittingChange?: (isSubmitting: boolean) => void;
 };
 
-/** Company creation form, without its container (`Dialog` or `Sheet`). */
+const COPY: Record<CompanyFormMode, {
+  title: string;
+  description: string;
+  help: string | null;
+  submit: string;
+  submitting: string;
+  fallbackError: string;
+}> = {
+  create: {
+    title: "Nueva empresa",
+    description: "Agrégala al catálogo para poder asignarle registros.",
+    help: "Puedes corregir el nombre después desde el menú de la empresa.",
+    submit: "Crear empresa",
+    submitting: "Creando…",
+    fallbackError: "No se pudo crear la empresa. Inténtalo nuevamente.",
+  },
+  edit: {
+    title: "Editar empresa",
+    description: "Al guardar, reportes, Excel, Word y listados mostrarán el nombre nuevo.",
+    help: null,
+    submit: "Guardar cambios",
+    submitting: "Guardando…",
+    fallbackError: "No se pudo guardar la empresa. Inténtalo nuevamente.",
+  },
+};
+
+/** Company name form for create and edit, without its container (`Dialog` or `Sheet`). */
 export function CreateCompanyForm({
+  mode,
+  initialName = "",
   layout,
   inputRef,
   onCancel,
-  onCreated,
+  onSave,
+  onSaved,
   onSubmittingChange,
 }: CreateCompanyFormProps) {
+  const copy = COPY[mode];
   const [formError, setFormError] = useState<string | null>(null);
-  const createCompany = useCreateCompany();
   const {
     register,
     handleSubmit,
@@ -50,7 +85,7 @@ export function CreateCompanyForm({
     formState: { errors, isSubmitting },
   } = useForm<CompanyFormValues>({
     resolver: zodResolver(companyFormSchema),
-    defaultValues: { name: "" },
+    defaultValues: { name: initialName },
     // Typing clears the error instead of revalidating on every keystroke.
     reValidateMode: "onSubmit",
   });
@@ -74,12 +109,11 @@ export function CreateCompanyForm({
 
   async function onSubmit(values: CompanyFormValues) {
     setFormError(null);
-    createCompany.reset();
 
     try {
-      const company = await createCompany.mutateAsync(values.name);
+      const company = await onSave(values.name);
       reset();
-      onCreated(company);
+      onSaved(company);
     } catch (error) {
       const nameMessages =
         error instanceof CompaniesApiError && error.status === 422
@@ -93,13 +127,9 @@ export function CreateCompanyForm({
         });
       } else {
         setFormError(
-          error instanceof CompaniesApiError
-            ? error.message
-            : "No se pudo crear la empresa. Inténtalo nuevamente.",
+          error instanceof CompaniesApiError ? error.message : copy.fallbackError,
         );
       }
-
-      createCompany.reset();
     }
   }
 
@@ -116,10 +146,10 @@ export function CreateCompanyForm({
     >
       <div className="flex flex-col gap-1">
         <DialogTitle className="text-xl leading-7 font-bold tracking-[-0.01em]">
-          Nueva empresa
+          {copy.title}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
-          Agrégala al catálogo para poder asignarle registros.
+          {copy.description}
         </DialogDescription>
       </div>
 
@@ -131,7 +161,7 @@ export function CreateCompanyForm({
           Nombre
         </label>
         <Input
-          aria-describedby={nameError ? NAME_ERROR_ID : NAME_HELP_ID}
+          aria-describedby={nameError ? NAME_ERROR_ID : copy.help ? NAME_HELP_ID : undefined}
           aria-invalid={Boolean(nameError)}
           autoComplete="off"
           className={cn(
@@ -159,9 +189,11 @@ export function CreateCompanyForm({
             {nameError}
           </p>
         ) : (
-          <p className="text-xs leading-4 font-medium text-muted-foreground" id={NAME_HELP_ID}>
-            Después de crearla no podrás cambiar el nombre.
-          </p>
+          copy.help && (
+            <p className="text-xs leading-4 font-medium text-muted-foreground" id={NAME_HELP_ID}>
+              {copy.help}
+            </p>
+          )
         )}
       </div>
 
@@ -175,7 +207,7 @@ export function CreateCompanyForm({
         {isSheet ? (
           <>
             <Button className="w-full" disabled={isSubmitting} size="lg" type="submit">
-              {isSubmitting ? "Creando…" : "Crear empresa"}
+              {isSubmitting ? copy.submitting : copy.submit}
             </Button>
             <Button
               className="w-full"
@@ -194,7 +226,7 @@ export function CreateCompanyForm({
               Cancelar
             </Button>
             <Button disabled={isSubmitting} type="submit">
-              {isSubmitting ? "Creando…" : "Crear empresa"}
+              {isSubmitting ? copy.submitting : copy.submit}
             </Button>
           </>
         )}
