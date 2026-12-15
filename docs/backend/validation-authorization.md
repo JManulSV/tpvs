@@ -78,6 +78,12 @@ Only `EDITOR` may upload or replace. `VIEWER` mutation attempts return `403`. An
 
 The upload must not change source/status, create History or AIProcessing, or enqueue work. Keep file and database consistency with a generated new file, transactionally updated association under a Record lock, compensation on database failure, and post-commit deletion of the old file. Staging/database failures return a generic `500` without internal details; filesystem cleanup failure after commit is diagnostic/operational and must not undo or misreport the committed database association.
 
+## Company Rename and Deletion (SPEC 35)
+
+- `CompanyPolicy::update()` and `CompanyPolicy::delete()` allow only `EDITOR`. `UpdateCompanyRequest` and `StoreCompanyRequest` share the name rules through the `ValidatesCompanyName` trait; the update rule excludes the company itself from the duplicate check.
+- `DeleteCompanyRequest` checks `confirm_name` after trimming it, with an exact, case-sensitive comparison against the stored name. A mismatch is a `422` on `confirm_name`, not a `403`.
+- Deleting needs no record-level check beyond the company policy: the cascade is an explicit domain action (`App\Domain\Companies\Actions\DeleteCompany`), so no other code path deletes records or history by accident.
+
 ### HTTP and Period Validation
 
 Use Form Requests for list, create, replace, confirmation, and cancellation inputs. Validate the company relationship, required general fields, detail array shape, decimal precision, mutually exclusive commission inputs, all query filter types, and the required cancellation reason. Return the standard Laravel `422` response for malformed or invalid user input.

@@ -58,7 +58,8 @@ Relationship:
 - `Company 0:N Record`; a provisional IMAGE Record may not yet match a catalog company.
 
 Important rule:
-- Company names are fixed after creation in the MVP.
+- Company names can be corrected by an `EDITOR` (SPEC 35). Reports and documents show the current name; history changes keep the name they stored.
+- Deleting a company is an explicit, irreversible action (`DeleteCompany`, SPEC 35). It removes the company, its records and their images, AI processings, deliveries, cash denominations, history events and history changes, in one transaction. Foreign keys stay `restrictOnDelete`, so nothing else deletes records or history by accident. Image files are removed from disk after the commit.
 
 ## 4. Record
 

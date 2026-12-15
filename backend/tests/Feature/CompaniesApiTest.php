@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Company;
+use App\Models\Delivery;
+use App\Models\HistoryEvent;
+use App\Models\Image;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -184,5 +187,169 @@ class CompaniesApiTest extends TestCase
 
         $this->assertTrue($record->fresh()->company->is($company));
         $this->assertTrue($company->fresh()->records->first()->is($record));
+    }
+
+    public function test_editor_can_rename_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => '  Acme S.A.  '])
+            ->assertOk()
+            ->assertJsonPath('data.id', $company->id)
+            ->assertJsonPath('data.name', 'Acme S.A.')
+            ->assertJsonPath('data.created_at', $company->created_at->toISOString());
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme S.A.']);
+    }
+
+    public function test_viewer_cannot_rename_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $viewer = User::factory()->create(['role' => UserRole::VIEWER]);
+
+        $this->actingAs($viewer, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => 'Other'])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme']);
+    }
+
+    public function test_rename_rejects_name_used_by_another_company_regardless_of_case_or_spaces(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        Company::factory()->create(['name' => 'Beta']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => '  beta '])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.name.0', 'A company with this name already exists.');
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme']);
+    }
+
+    public function test_rename_allows_changing_only_case_or_spacing_of_the_same_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => 'Acme'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Acme');
+
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Acme']);
+    }
+
+    public function test_rename_with_unchanged_name_returns_ok(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => 'Acme'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Acme');
+    }
+
+    public function test_rename_validates_required_and_maximum_name_length(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => ''])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name']);
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/'.$company->id, ['name' => str_repeat('a', 256)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_rename_returns_not_found_for_unknown_company_and_unauthorized_without_session(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->putJson('/api/companies/'.$company->id, ['name' => 'Other'])->assertUnauthorized();
+
+        $this->actingAs($editor, 'web')
+            ->putJson('/api/companies/999999', ['name' => 'Other'])
+            ->assertNotFound();
+    }
+
+    public function test_deletion_impact_counts_records_by_status_deliveries_images_and_history_events(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $other = Company::factory()->create(['name' => 'Beta']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $confirmed = Record::factory()->for($company)->create(['status' => RecordStatus::CONFIRMED]);
+        Record::factory()->for($company)->create(['status' => RecordStatus::CONFIRMED]);
+        $review = Record::factory()->for($company)->create(['status' => RecordStatus::NEEDS_REVIEW]);
+        Record::factory()->for($company)->create(['status' => RecordStatus::CANCELED]);
+        Record::factory()->for($other)->create(['status' => RecordStatus::CONFIRMED]);
+
+        Delivery::factory()->for($confirmed)->create();
+        Image::factory()->for($review, 'record')->create();
+        Image::factory()->for($confirmed, 'record')->create();
+        HistoryEvent::factory()->for($confirmed, 'record')->count(3)->create();
+        HistoryEvent::factory()->for($review, 'record')->create();
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                'company' => ['id' => $company->id, 'name' => 'Acme'],
+                'records_total' => 4,
+                'records_by_status' => ['CONFIRMED' => 2, 'NEEDS_REVIEW' => 1, 'CANCELED' => 1],
+                'deliveries_count' => 1,
+                'images_count' => 2,
+                'history_events_count' => 4,
+            ]]);
+    }
+
+    public function test_deletion_impact_returns_zeros_and_empty_status_object_for_company_without_records(): void
+    {
+        $company = Company::factory()->create(['name' => 'Empty']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                'company' => ['id' => $company->id, 'name' => 'Empty'],
+                'records_total' => 0,
+                'records_by_status' => [],
+                'deliveries_count' => 0,
+                'images_count' => 0,
+                'history_events_count' => 0,
+            ]]);
+    }
+
+    public function test_deletion_impact_is_forbidden_for_viewers_and_not_found_for_unknown_company(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $viewer = User::factory()->create(['role' => UserRole::VIEWER]);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($viewer, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertForbidden();
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/999999/deletion-impact')
+            ->assertNotFound();
+    }
+
+    public function test_deletion_impact_requires_authentication(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+
+        $this->getJson('/api/companies/'.$company->id.'/deletion-impact')->assertUnauthorized();
     }
 }

@@ -8,7 +8,7 @@ import { useResetOnHide } from "@/hooks/use-reset-on-hide";
 import { floatingActionButton } from "@/lib/styles";
 import { getCompanyCountLabel } from "../utils";
 import { useCompanies } from "../hooks/use-companies";
-import type { CompanyDetail } from "../types";
+import type { Company, CompanyDetail } from "../types";
 import { CompaniesCardList } from "./companies-card-list";
 import { CompaniesCatalogEmpty, CompaniesSearchEmpty } from "./companies-empty-state";
 import { CompaniesHeader } from "./companies-header";
@@ -17,10 +17,12 @@ import { CompaniesSkeleton } from "./companies-skeleton";
 import { CompaniesTable } from "./companies-table";
 import { CompanyCreatedNotice } from "./company-created-notice";
 import { CreateCompanyContainer } from "./create-company-container";
+import { DeleteCompanyDialog } from "./delete-company-dialog";
+import { EditCompanyContainer } from "./edit-company-container";
 
 const PAGE_SIZE = 15;
 const SEARCH_DEBOUNCE_MS = 300;
-const IMMUTABLE_NAMES_NOTE = "Los nombres no se pueden cambiar ni eliminar";
+const EDITABLE_NAMES_NOTE = "Los nombres se pueden corregir desde el menú de cada empresa.";
 
 export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
   const isEditor = role === "EDITOR";
@@ -30,11 +32,21 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [createdCompanyId, setCreatedCompanyId] = useState<number | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deletingCompany, setDeletingCompany] = useState<Company | null>(null);
+  const deleteOpenerRef = useRef<HTMLElement | null>(null);
   const createOpenerRef = useRef<HTMLElement | null>(null);
+  const editOpenerRef = useRef<HTMLElement | null>(null);
 
   // A later visit must not reopen the form, show the previous notice or highlight a row.
   useResetOnHide(() => {
     setIsCreateOpen(false);
+    setIsEditOpen(false);
+    setEditingCompany(null);
+    setIsDeleteOpen(false);
+    setDeletingCompany(null);
     setSuccessMessage(null);
     setCreatedCompanyId(null);
   });
@@ -59,6 +71,37 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
     setSuccessMessage(null);
     setCreatedCompanyId(null);
     setIsCreateOpen(true);
+  }
+
+  function openEdit(company: Company, opener: HTMLElement | null) {
+    editOpenerRef.current = opener;
+    setSuccessMessage(null);
+    setCreatedCompanyId(null);
+    setEditingCompany(company);
+    setIsEditOpen(true);
+  }
+
+  function openDelete(company: Company, opener: HTMLElement | null) {
+    deleteOpenerRef.current = opener;
+    setSuccessMessage(null);
+    setCreatedCompanyId(null);
+    setDeletingCompany(company);
+    setIsDeleteOpen(true);
+  }
+
+  function handleDeleted() {
+    setIsDeleteOpen(false);
+    setDeletingCompany(null);
+    setCreatedCompanyId(null);
+    setSuccessMessage("Empresa eliminada");
+    // Deleting the last company of a page leaves it empty: step back to the previous page.
+    if (companies.length <= 1 && page > 1) setPage(page - 1);
+  }
+
+  function handleUpdated() {
+    setIsEditOpen(false);
+    setCreatedCompanyId(null);
+    setSuccessMessage("Empresa actualizada");
   }
 
   function handleCreated(company: CompanyDetail) {
@@ -88,6 +131,9 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
       />
     );
   }
+
+  // Row actions exist only for `EDITOR`; viewers get no menu.
+  const rowActions = isEditor ? { onEdit: openEdit, onDelete: openDelete } : undefined;
 
   function content() {
     if (showSkeleton) {
@@ -123,17 +169,22 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border bg-muted px-6 py-3.5 text-[13px] leading-5 font-medium text-muted-foreground">
                 <CompanyCountLabel total={meta.total} />
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                  <span>{IMMUTABLE_NAMES_NOTE}</span>
+                  {isEditor && <span>{EDITABLE_NAMES_NOTE}</span>}
                   {pagination("footer")}
                 </div>
               </div>
             }
+            actions={rowActions}
           />
         </div>
         <div className="flex flex-col gap-3 @[40rem]:hidden">
           <CompanyCountLabel total={meta.total} />
-          <CompaniesCardList companies={companies} createdCompanyId={createdCompanyId} />
-          <p className="text-xs leading-4 font-medium text-muted-foreground">{IMMUTABLE_NAMES_NOTE}</p>
+          <CompaniesCardList
+            companies={companies}
+            createdCompanyId={createdCompanyId}
+            actions={rowActions}
+          />
+          {isEditor && <p className="text-xs leading-4 font-medium text-muted-foreground">{EDITABLE_NAMES_NOTE}</p>}
           {pagination("stacked")}
         </div>
       </div>
@@ -159,6 +210,20 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
             onOpenChange={setIsCreateOpen}
             open={isCreateOpen}
             openerRef={createOpenerRef}
+          />
+          <DeleteCompanyDialog
+            company={deletingCompany}
+            onDeleted={handleDeleted}
+            onOpenChange={setIsDeleteOpen}
+            open={isDeleteOpen}
+            openerRef={deleteOpenerRef}
+          />
+          <EditCompanyContainer
+            company={editingCompany}
+            onOpenChange={setIsEditOpen}
+            onUpdated={handleUpdated}
+            open={isEditOpen}
+            openerRef={editOpenerRef}
           />
         </>
       )}

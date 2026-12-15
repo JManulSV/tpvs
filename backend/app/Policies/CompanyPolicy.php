@@ -22,4 +22,14 @@ class CompanyPolicy
     {
         return $user->role === UserRole::EDITOR;
     }
+
+    public function update(User $user, Company $company): bool
+    {
+        return $user->role === UserRole::EDITOR;
+    }
+
+    public function delete(User $user, Company $company): bool
+    {
+        return $user->role === UserRole::EDITOR;
+    }
 }
