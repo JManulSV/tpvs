@@ -268,3 +268,22 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 **Checks:** `make test` passed (578 tests, 3137 assertions); `npm test` passed (360 tests); `npm run build`, `npx tsc --noEmit` and `npm run lint` passed; Pint passed on the changed backend files.
 
 **Not checked in the browser:** a save with a reason longer than 2000 characters returns `422`. The field's `maxLength` prevents typing it in the UI, so the case is covered by `UpdateRecordTest` only.
+
+## Physical record deletion and CANCELED removal (SPEC 37)
+
+**Browser checkpoint (2026-12-16).** Playwright drove the local stack (Next.js dev server, BFF, Laravel, `tpvs-scheduler`) against the development database. Before migrating, the database was dumped to the session scratchpad (`tpvs-before-spec37.dump`) because it held three `CANCELED` records. The QA data was a company `QA SPEC37 Checkpoint` with one `ERROR` record (38, with a fake image file), one `NEEDS_REVIEW` record (39), and one `CONFIRMED` record (40) with delivery `#30` and one cash denomination. All were deleted through the UI and the company was then removed. Record `37` (`ALCALDE`, from the SPEC 36 checkpoint) was not touched. Some Playwright clicks on React buttons did not register; DOM clicks on the same buttons did, and that is what was used for the deletions and the login submit.
+
+| Check | Role | Result |
+| --- | --- | --- |
+| Migration `2026_12_16_000001_delete_canceled_records` ran; `records` and `history_events` hold no `CANCELED` / `record_canceled` rows | — | passed |
+| `tpvs-scheduler` started after `tpvs-migrate` completed; `schedule:list` shows `records:purge-errors` daily at 02:00 business time | — | passed |
+| Dashboard shows four cards in order: Pendientes, Confirmados del mes, Por revisar, Procesando; no «Con error» | `EDITOR` | passed |
+| Record `38` (`ERROR`): «Eliminar registro» opens the dialog; «Volver» closes it; confirm → app navigates to `/records`; row gone in DB, image row gone, file gone from `record_images`; log `record.deleted ... previous_status=ERROR images=1` | `EDITOR` | passed |
+| Record `39` (`NEEDS_REVIEW`): same flow; log `previous_status=NEEDS_REVIEW record_details=1` | `EDITOR` | passed |
+| Record `40` (`CONFIRMED` with delivery `#30` and denominations): same flow; delivery and denominations gone; log `previous_status=CONFIRMED deliveries=1` | `EDITOR` | passed |
+| Dashboard after the three deletions: Confirmados del mes 23 (was 24), Por revisar 1 (was 2) | `EDITOR` | passed |
+| Record `37` (`NEEDS_REVIEW`) shows no action buttons | `VIEWER` | passed |
+
+**Checks:** `docker compose exec -T -e DB_DATABASE=tpvs_test tpvs-backend php artisan test` passed (582 tests, 3116 assertions); Pint passed on the 27 changed PHP files; `npm test` passed (365 tests); `npm run lint`, `npx tsc --noEmit` and `npm run build` passed.
+
+**Not checked in the browser:** the `DELETE` response of `409 RECORD_DELETION_BLOCKED` for `PENDING` and `PROCESSING`, the `403` for `VIEWER` on the endpoint, the purge command run against real `ERROR` data, and the monthly report and Excel after a confirmed deletion. These are covered by `DeleteRecordTest`, `PurgeErrorRecordsTest` and `DeleteCanceledRecordsMigrationTest`; the report exclusion follows from the record no longer existing in the database. A direct `DELETE` from the `VIEWER` session was blocked by the automatic-mode safety check and not repeated, so the endpoint's `403` was not checked live. The `ERROR` record's image endpoint returned `404` because its test file was plain text rather than a JPEG; this is a property of the test data, not of the change.

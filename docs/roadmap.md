@@ -26,7 +26,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | — | New image format: global commission percentage per record, bank per movement, prompt v6 | 27 | Complete |
 | — | Change history grouped by event (`history_events` + `history_changes`, one panel entry per action) | 31 | Complete |
 | — | Optional edit reason, compact save bar, and collapsed history | 36 | Complete |
-| — | Physical record deletion, `CANCELED` removed, daily purge of `ERROR` records older than 30 days, four dashboard cards | 37 | Pending |
+| — | Physical record deletion, `CANCELED` removed, daily purge of `ERROR` records older than 30 days, four dashboard cards | 37 | Complete |
 | 8.16 | End-to-end integration | — | Pending |
 | 8.17 | Release testing | — | Pending |
 | 8.18 | Office LAN deployment | — | Pending |

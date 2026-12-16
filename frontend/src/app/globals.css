@@ -60,8 +60,6 @@
   --color-status-processing-bg: var(--status-processing-bg);
   --color-status-pending: var(--status-pending);
   --color-status-pending-bg: var(--status-pending-bg);
-  --color-status-canceled: var(--status-canceled);
-  --color-status-canceled-bg: var(--status-canceled-bg);
 
   --shadow-card: var(--shadow-card);
   --shadow-popover: var(--shadow-popover);
@@ -117,8 +115,6 @@
   --status-processing-bg: #ECE9FB;
   --status-pending: #46526C;
   --status-pending-bg: #E8EDF4;
-  --status-canceled: #5B6478;
-  --status-canceled-bg: #EEF0F4;
 
   --shadow-card: 0 1px 2px rgba(23, 32, 58, 0.05), 0 4px 16px rgba(23, 32, 58, 0.04);
   --shadow-popover: 0 8px 32px rgba(23, 32, 58, 0.14);
@@ -170,8 +166,6 @@
   --status-processing-bg: #261F52;
   --status-pending: #B4C0D6;
   --status-pending-bg: #232E4A;
-  --status-canceled: #98A4BC;
-  --status-canceled-bg: #1C2438;
 
   --shadow-card: none;
   --shadow-popover: 0 8px 32px rgba(0, 0, 0, 0.5);

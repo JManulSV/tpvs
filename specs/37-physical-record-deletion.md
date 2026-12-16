@@ -1,6 +1,6 @@
 # SPEC 37 — Eliminación física de registros y retiro del estado CANCELED
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 09, SPEC 10, SPEC 31, SPEC 35
 > **Date:** 2026-12-16
 > **Objective:** Permitir que un `EDITOR` elimine físicamente un registro, retirar el estado `CANCELED` y purgar automáticamente los registros en `ERROR` con más de 30 días sin cambios.
@@ -106,24 +106,24 @@ Comando `records:purge-errors`:
 
 ## Acceptance criteria
 
-- [ ] `DELETE /api/records/{record}` responde `204` y el registro, sus movimientos, su imagen, sus procesamientos, su entrega, su desglose de efectivo y su historial dejan de existir en la base de datos.
-- [ ] El archivo de imagen se borra del disco `record_images` después del commit; si la transacción falla, el archivo sigue existiendo.
-- [ ] Eliminar un `CONFIRMED` con entrega borra también la entrega; el reporte y el Excel del mes ya no incluyen ese registro.
-- [ ] `DELETE` en `PENDING` o `PROCESSING` responde `409 RECORD_DELETION_BLOCKED` y no borra nada.
-- [ ] `VIEWER` recibe `403` al eliminar.
-- [ ] `records:purge-errors` elimina `ERROR` con `updated_at` de más de 30 días y deja los demás intactos.
-- [ ] `records:purge-errors` se ejecuta una segunda vez sin errores y sin borrar nada.
-- [ ] El servicio `tpvs-scheduler` aparece en `compose.yaml` y arranca después de la migración.
-- [ ] `POST /api/records/{record}/cancel` responde `404`.
-- [ ] La migración borra los registros `CANCELED` con su historial e imágenes, y después no existe ninguna fila con `status = 'CANCELED'` en `records` ni `history_events` con `action = 'record_canceled'`.
-- [ ] `RecordStatus` no contiene `CANCELED` y el código no contiene `CANCELED` salvo en la migración.
-- [ ] La lista de registros no ofrece el filtro «Cancelado» y el detalle no muestra la acción «Cancelar».
-- [ ] El diálogo «Eliminar registro» aparece solo a `EDITOR` en `NEEDS_REVIEW`, `ERROR` y `CONFIRMED`.
-- [ ] Tras eliminar, la app navega a `/records` y el registro ya no aparece en la lista.
-- [ ] El dashboard muestra exactamente cuatro tarjetas en el orden Pendientes, Confirmados, Revisar, Procesando, y Confirmados cuenta solo el mes actual.
-- [ ] Cada eliminación escribe una línea de log con usuario, registro, empresa, estado anterior y conteos.
-- [ ] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] El checkpoint de navegador está documentado en `docs/frontend/verification-log.md`.
+- [x] `DELETE /api/records/{record}` responde `204` y el registro, sus movimientos, su imagen, sus procesamientos, su entrega, su desglose de efectivo y su historial dejan de existir en la base de datos.
+- [x] El archivo de imagen se borra del disco `record_images` después del commit; si la transacción falla, el archivo sigue existiendo.
+- [x] Eliminar un `CONFIRMED` con entrega borra también la entrega; el reporte y el Excel del mes ya no incluyen ese registro.
+- [x] `DELETE` en `PENDING` o `PROCESSING` responde `409 RECORD_DELETION_BLOCKED` y no borra nada.
+- [x] `VIEWER` recibe `403` al eliminar.
+- [x] `records:purge-errors` elimina `ERROR` con `updated_at` de más de 30 días y deja los demás intactos.
+- [x] `records:purge-errors` se ejecuta una segunda vez sin errores y sin borrar nada.
+- [x] El servicio `tpvs-scheduler` aparece en `compose.yaml` y arranca después de la migración.
+- [x] `POST /api/records/{record}/cancel` responde `404`.
+- [x] La migración borra los registros `CANCELED` con su historial e imágenes, y después no existe ninguna fila con `status = 'CANCELED'` en `records` ni `history_events` con `action = 'record_canceled'`.
+- [x] `RecordStatus` no contiene `CANCELED` y el código no contiene `CANCELED` salvo en la migración.
+- [x] La lista de registros no ofrece el filtro «Cancelado» y el detalle no muestra la acción «Cancelar».
+- [x] El diálogo «Eliminar registro» aparece solo a `EDITOR` en `NEEDS_REVIEW`, `ERROR` y `CONFIRMED`.
+- [x] Tras eliminar, la app navega a `/records` y el registro ya no aparece en la lista.
+- [x] El dashboard muestra exactamente cuatro tarjetas en el orden Pendientes, Confirmados, Revisar, Procesando, y Confirmados cuenta solo el mes actual.
+- [x] Cada eliminación escribe una línea de log con usuario, registro, empresa, estado anterior y conteos.
+- [x] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] El checkpoint de navegador está documentado en `docs/frontend/verification-log.md`.
 
 ## Decisions
 
