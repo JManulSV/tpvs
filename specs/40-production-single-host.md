@@ -76,7 +76,7 @@ Comandos de Artisan:
 
 | Comando | Entrada | Validación | Salida |
 | --- | --- | --- | --- |
-| `users:create` | Nombre, correo, rol (selección `EDITOR`/`VIEWER`), contraseña oculta y su confirmación | Correo válido y no registrado; rol del enum; contraseña de 12 caracteres o más e igual a la confirmación | `0` y «Usuario <correo> creado con rol <rol>.»; `1` y el error, sin crear nada |
+| `users:create` | Nombre, correo, rol (selección `EDITOR`/`VIEWER`), contraseña oculta y su confirmación | Correo válido y no registrado; rol del enum; contraseña de 8 caracteres o más e igual a la confirmación | `0` y «Usuario <correo> creado con rol <rol>.»; `1` y el error, sin crear nada |
 | `users:reset-password {email}` | Contraseña oculta y su confirmación | El correo existe; las mismas reglas de contraseña | `0` y «Contraseña actualizada.»; `1` y el error. También borra las sesiones de ese usuario en la tabla `sessions`. |
 
 Ningún comando imprime ni registra la contraseña.
@@ -103,7 +103,7 @@ Ningún comando imprime ni registra la contraseña.
 - [ ] `nginx -t` pasa dentro de `tpvs-web`.
 - [ ] Ejecutar `tools/tls/generate-certs.sh` dos veces no cambia `tls/ca/tpvs-ca.crt` y emite un `tls/server.crt` nuevo.
 - [ ] `tls/` no aparece en `git status` después de generar los certificados.
-- [ ] `users:create` crea un usuario que puede iniciar sesión, y rechaza sin crear nada un correo repetido, un correo inválido, una contraseña de menos de 12 caracteres y una confirmación distinta.
+- [ ] `users:create` crea un usuario que puede iniciar sesión, y rechaza sin crear nada un correo repetido, un correo inválido, una contraseña de menos de 8 caracteres y una confirmación distinta.
 - [ ] `users:reset-password` cambia la contraseña, cierra las sesiones abiertas de ese usuario y falla con código `1` si el correo no existe.
 - [ ] La contraseña no aparece en la salida de ningún comando ni en `storage/logs`.
 - [ ] Después de `docker compose ... restart tpvs-queue-worker`, una imagen subida llega a `NEEDS_REVIEW` usando el Ollama del mismo stack.
@@ -125,7 +125,7 @@ Ningún comando imprime ni registra la contraseña.
 - **Sí: la clave de la CA fuera del servidor.** Quien la tenga puede emitir certificados que la oficina acepta. Se guarda en una memoria USB o en otro lugar seguro y no se monta en ningún contenedor.
 - **Sí: base de datos limpia.** Elegido por el usuario. Los datos de desarrollo son de prueba.
 - **Sí: comandos de Artisan para crear usuarios y restablecer contraseñas.** Sin ellos la base limpia no tiene forma de recibir el primer usuario, y no hay otra forma de recuperar una contraseña olvidada. Una pantalla de administración es otro alcance.
-- **Sí: contraseñas de 12 caracteres o más en los comandos.** Es una propuesta: el sistema maneja dinero y se usa en una red compartida. Se puede cambiar al revisar el SPEC.
+- **Sí: contraseñas de 8 caracteres o más en los comandos.** Inicialmente se propuso 12; la PC está en una red compartida, pero el usuario decidió 8 durante la implementación del Paso 1.
 - **Sí: `git clone` y construir en la PC de producción.** Elegido por el usuario. Actualizar es `git pull` y `make prod-up`.
 - **No: transferir imágenes con `docker save`.** Más pasos manuales por actualización.
 - **Sí: `docs/deployment.md` en español.** La lee quien opera la PC, y `docs/release-checklist.md` ya está en español. No resuelve la idea pendiente sobre el idioma de `docs/`.
