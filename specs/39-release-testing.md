@@ -1,6 +1,6 @@
 # SPEC 39 — Pruebas de liberación
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 08, SPEC 09, SPEC 11, SPEC 12, SPEC 13, SPEC 27, SPEC 28, SPEC 37, SPEC 38
 > **Date:** 2026-12-16
 > **Objective:** Comprobar, con una lista de liberación que se pueda repetir, que los 6 flujos normales y los 12 de fallo de la fase 8.17 tienen prueba automática y resultado correcto, y corregir cada falla antes de liberar.
@@ -42,7 +42,7 @@ Cada caso tiene un identificador fijo, que se usa igual en `docs/release-checkli
 
 | ID | Caso | Resultado esperado | Prueba candidata | Modelo real |
 | --- | --- | --- | --- | --- |
-| N1 | Imagen legible | `NEEDS_REVIEW` con empresa, periodo, porcentaje y movimientos; la IA nunca confirma. | `ProcessImageJobTest::test_usable_extraction_is_persisted_for_human_review_without_confirmation`, `EndToEndJourneyTest` | Sí (`nuevo-formato.png`) |
+| N1 | Imagen legible | `NEEDS_REVIEW` con periodo, porcentaje y movimientos; con empresa si existe en el catálogo (si no, queda sin resolver y no se confirma); la IA nunca confirma. | `ProcessImageJobTest::test_usable_extraction_is_persisted_for_human_review_without_confirmation`, `EndToEndJourneyTest` | Sí (`nuevo-formato.png`) |
 | N2 | Varios movimientos | Un `record_details` por movimiento, en orden; comisión y retorno calculados una vez sobre el ingreso total. | `RecordExtractionServiceTest::test_it_resolves_company_exactly_and_persists_ordered_financial_proposals`, `test_a_record_with_three_movements_counts_its_return_once` | Sí (`prueba2.jpeg`) |
 | N3 | Revisión y confirmación | `EDITOR` corrige y confirma; queda `CONFIRMED` con historial. | `Feature/Records/ConfirmRecordTest`, `UpdateRecordTest` | Sí |
 | N4 | Entrega válida | La preparación se guarda con transferencia, efectivo y denominaciones que cuadran. | `Feature/Deliveries/PrepareDeliveryTest` | No |
@@ -69,7 +69,7 @@ Cada caso tiene un identificador fijo, que se usa igual en `docs/release-checkli
 Última ejecución: AAAA-MM-DD · SPEC 39 · commit <sha>
 
 ## Requisitos
-- [ ] make test (N pruebas) · [ ] Pint · [ ] npm test · [ ] npm run lint · [ ] npx tsc --noEmit · [ ] npm run build
+- [x] make test (N pruebas) · [ ] Pint · [ ] npm test · [ ] npm run lint · [ ] npx tsc --noEmit · [ ] npm run build
 
 ## Casos
 | ID | Caso | Resultado esperado | Prueba automática | Checkpoint | Resultado |
@@ -98,20 +98,20 @@ Para liberar, todas las casillas de «Requisitos» deben estar marcadas y todas 
 
 ## Acceptance criteria
 
-- [ ] `docs/release-checklist.md` existe, está enlazado desde `docs/README.md` y tiene las 18 filas N1–N6 y F1–F12.
-- [ ] Cada fila de la lista cita al menos una prueba automática, por clase y método, que existe en `backend/tests` y comprueba el resultado esperado del caso.
-- [ ] Ninguna fila de la lista dice «hueco».
-- [ ] Cada prueba nueva está en el archivo de prueba de su módulo y no existe un archivo `ReleaseFailureFlowsTest`.
-- [ ] `test-images/ilegible.jpeg` existe, está en el repositorio, y la lista anota el comando con el que se generó.
-- [ ] El checkpoint con `qwen2.5vl:3b` cubre N1, N2, N3, F1 y F3, y `docs/frontend/verification-log.md` registra el estado final, los avisos y el tiempo de cada extracción.
-- [ ] En el checkpoint, ningún registro llega a `CONFIRMED` sin la acción de un `EDITOR`.
-- [ ] Al subir `prueba2.jpeg` sin la empresa `EVENTOS` en el catálogo, el registro queda con la empresa sin resolver y la confirmación se bloquea hasta asignar una.
-- [ ] Después del checkpoint no quedan en la base de desarrollo ni la empresa `QA SPEC39 Eventos` ni los registros del checkpoint.
-- [ ] Cada hallazgo está corregido con una prueba que fallaba antes de la corrección y está registrado en `docs/frontend/verification-log.md`.
-- [ ] Si un hallazgo cambió una regla de negocio o la API, `docs/business-rules.md` o `docs/backend/api-contract.md` lo reflejan.
-- [ ] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] Las 18 filas de la lista están en ✅ con fecha y commit.
-- [ ] La fila 8.17 de `docs/roadmap.md` cita el SPEC 39 y está `Complete`.
+- [x] `docs/release-checklist.md` existe, está enlazado desde `docs/README.md` y tiene las 18 filas N1–N6 y F1–F12.
+- [x] Cada fila de la lista cita al menos una prueba automática, por clase y método, que existe en `backend/tests` y comprueba el resultado esperado del caso.
+- [x] Ninguna fila de la lista dice «hueco».
+- [x] Cada prueba nueva está en el archivo de prueba de su módulo y no existe un archivo `ReleaseFailureFlowsTest`.
+- [x] `test-images/ilegible.jpeg` existe, está en el repositorio, y la lista anota el comando con el que se generó.
+- [x] El checkpoint con `qwen2.5vl:3b` cubre N1, N2, N3, F1 y F3, y `docs/frontend/verification-log.md` registra el estado final, los avisos y el tiempo de cada extracción.
+- [x] En el checkpoint, ningún registro llega a `CONFIRMED` sin la acción de un `EDITOR`.
+- [x] Al subir `prueba2.jpeg` sin la empresa `EVENTOS` en el catálogo, el registro queda con la empresa sin resolver y la confirmación se bloquea hasta asignar una.
+- [x] Después del checkpoint no quedan en la base de desarrollo ni la empresa `QA SPEC39 Eventos` ni los registros del checkpoint.
+- [x] Cada hallazgo está corregido con una prueba que fallaba antes de la corrección y está registrado en `docs/frontend/verification-log.md`.
+- [x] Si un hallazgo cambió una regla de negocio o la API, `docs/business-rules.md` o `docs/backend/api-contract.md` lo reflejan.
+- [x] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] Las 18 filas de la lista están en ✅ con fecha y commit.
+- [x] La fila 8.17 de `docs/roadmap.md` cita el SPEC 39 y está `Complete`.
 
 ## Decisions
 
