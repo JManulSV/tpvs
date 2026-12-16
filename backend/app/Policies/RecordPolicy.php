@@ -67,4 +67,9 @@ class RecordPolicy
     {
         return $user->role === UserRole::EDITOR;
     }
+
+    public function delete(User $user, Record $record): bool
+    {
+        return $user->role === UserRole::EDITOR;
+    }
 }

@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Records\Actions\CancelRecord;
 use App\Domain\Records\Actions\ConfirmRecord;
 use App\Domain\Records\Actions\CreateManualRecord;
+use App\Domain\Records\Actions\DeleteRecord;
 use App\Domain\Records\Actions\UpdateRecord;
 use App\Domain\Records\RecordFilters;
 use App\Domain\Records\RecordQuery;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Records\CancelRecordRequest;
 use App\Http\Requests\Records\ConfirmRecordRequest;
+use App\Http\Requests\Records\DeleteRecordRequest;
 use App\Http\Requests\Records\IndexRecordHistoryRequest;
 use App\Http\Requests\Records\IndexRecordsRequest;
 use App\Http\Requests\Records\StoreRecordRequest;
@@ -21,6 +23,7 @@ use App\Models\HistoryEvent;
 use App\Models\Record;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
 class RecordController extends Controller
@@ -87,5 +90,12 @@ class RecordController extends Controller
         $record = $cancelRecord->handle($record, $request->user()->id, $request->validated('reason'));
 
         return new RecordResource($record->loadResourceAggregates());
+    }
+
+    public function destroy(DeleteRecordRequest $request, Record $record, DeleteRecord $deleteRecord): Response
+    {
+        $deleteRecord->handle($record, $request->user()->id);
+
+        return response()->noContent();
     }
 }
