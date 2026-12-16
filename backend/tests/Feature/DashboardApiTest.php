@@ -54,7 +54,6 @@ class DashboardApiTest extends TestCase
                     'period' => ['year' => 2026, 'month' => 11, 'timezone' => 'America/Mexico_City'],
                     'status_counts' => [
                         'needs_review' => 0,
-                        'error' => 0,
                         'pending' => 0,
                         'processing' => 0,
                         'confirmed_month' => 1,
@@ -94,7 +93,6 @@ class DashboardApiTest extends TestCase
 
         $this->record($company, RecordStatus::NEEDS_REVIEW, $old);
         $this->record($company, RecordStatus::NEEDS_REVIEW);
-        $this->record($company, RecordStatus::ERROR, $old);
         $this->record($company, RecordStatus::PENDING, $this->withoutPeriod());
         $this->record($company, RecordStatus::PENDING, $this->withoutPeriod());
         $this->record($company, RecordStatus::PENDING, $this->withoutPeriod());
@@ -106,7 +104,6 @@ class DashboardApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status_counts', [
                 'needs_review' => 2,
-                'error' => 1,
                 'pending' => 3,
                 'processing' => 1,
                 'confirmed_month' => 0,

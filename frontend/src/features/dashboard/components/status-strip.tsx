@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { DashboardPeriod, DashboardStatusCellId, DashboardStatusCounts } from "../types";
-import { getStatusCellHref } from "../utils";
+import { dashboardStatusCellOrder, getStatusCellHref } from "../utils";
 
 type StatusCell = {
   id: DashboardStatusCellId;
@@ -9,13 +9,14 @@ type StatusCell = {
   dotClass: string;
 };
 
-const cells: readonly StatusCell[] = [
-  { id: "needs_review", label: "Por revisar", dotClass: "bg-status-needs-review" },
-  { id: "error", label: "Con error", dotClass: "bg-status-error" },
-  { id: "pending", label: "Pendientes", dotClass: "bg-status-pending" },
-  { id: "processing", label: "Procesando", dotClass: "bg-status-processing" },
-  { id: "confirmed_month", label: "Confirmados del mes", dotClass: "bg-status-confirmed" },
-];
+const cellLabels: Record<DashboardStatusCellId, Omit<StatusCell, "id">> = {
+  pending: { label: "Pendientes", dotClass: "bg-status-pending" },
+  confirmed_month: { label: "Confirmados del mes", dotClass: "bg-status-confirmed" },
+  needs_review: { label: "Por revisar", dotClass: "bg-status-needs-review" },
+  processing: { label: "Procesando", dotClass: "bg-status-processing" },
+};
+
+const cells: readonly StatusCell[] = dashboardStatusCellOrder.map((id) => ({ id, ...cellLabels[id] }));
 
 const cellClass =
   "flex min-h-[84px] flex-col gap-1.5 bg-card p-4 text-card-foreground md:min-h-0 md:gap-2 md:p-5";
