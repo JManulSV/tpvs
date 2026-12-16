@@ -1,5 +1,6 @@
 import axios from "axios";
 import type { RecordStatus } from "@/lib/status";
+import { getRecordBlockedMessage } from "./utils/blocked-messages";
 
 export { recordStatuses, type RecordStatus } from "@/lib/status";
 
@@ -246,7 +247,7 @@ export function toRecordsApiError(error: unknown): RecordsApiError {
       return new RecordsApiError("No se encontró el registro solicitado.", status);
     case 409:
       return new RecordsApiError(
-        response?.message ?? "El registro ya no se encuentra en un estado que permita esta acción.",
+        getRecordBlockedMessage(response?.code ?? null, response?.details?.reason ?? null),
         status,
         {},
         response?.code ?? null,
