@@ -287,3 +287,35 @@ Three generated `.docx` were unzipped and checked in their XML (not rendered):
 **Checks:** `docker compose exec -T -e DB_DATABASE=tpvs_test tpvs-backend php artisan test` passed (582 tests, 3116 assertions); Pint passed on the 27 changed PHP files; `npm test` passed (365 tests); `npm run lint`, `npx tsc --noEmit` and `npm run build` passed.
 
 **Not checked in the browser:** the `DELETE` response of `409 RECORD_DELETION_BLOCKED` for `PENDING` and `PROCESSING`, the `403` for `VIEWER` on the endpoint, the purge command run against real `ERROR` data, and the monthly report and Excel after a confirmed deletion. These are covered by `DeleteRecordTest`, `PurgeErrorRecordsTest` and `DeleteCanceledRecordsMigrationTest`; the report exclusion follows from the record no longer existing in the database. A direct `DELETE` from the `VIEWER` session was blocked by the automatic-mode safety check and not repeated, so the endpoint's `403` was not checked live. The `ERROR` record's image endpoint returned `404` because its test file was plain text rather than a JPEG; this is a property of the test data, not of the change.
+
+## End-to-end integration (SPEC 38)
+
+**Browser checkpoint (2026-12-16).** Playwright drove the local stack (Next.js dev server, BFF, Laravel, `tpvs-queue-worker`, and `tpvs-ollama` with `qwen2.5vl:3b`) against the development database. Before the run the database was dumped to the session scratchpad (`tpvs-before-spec38.dump`). The stack was already running with the `ai` profile, so `make up-ai` was not needed. The QA data was a company `QA SPEC38 Integración` (22) and record `41`, created from `test-images/nuevo-formato.png`; both were deleted through the UI at the end. As in SPEC 37, some Playwright clicks on React buttons did not register, and DOM clicks on the same buttons were used.
+
+| Check | Role | Result |
+| --- | --- | --- |
+| Upload of `nuevo-formato.png` → `202`; the real model finished in 81 s and the record reached `NEEDS_REVIEW` | `EDITOR` | passed |
+| Extraction matches the image: week 46 (16–22 nov 2026), 6.50%, movement `8889067` · `LUUM` · $236,741.30, commission $15,388.18, return $221,353.12 | `EDITOR` | passed |
+| Company left empty with «Empresa detectada en la imagen: Villaseñor»; `Villaseñor` is not in the catalog. The QA company was assigned in the edit form → «Revisión antes de confirmar» | `EDITOR` | passed |
+| Before confirmation, Reportes (2026, noviembre, company 22) shows no records and offers no Excel | `EDITOR` | passed |
+| Confirmation dialog → «Confirmado»; the record counts in the totals | `EDITOR` | passed |
+| Delivery: transfer $201,353.12, cash requested $20,000.00 at 2% (−$400.00) → $19,600.00, 21 pieces (1000×19, 500×1, 100×1); every readiness item «Listo» after saving | `EDITOR` | passed |
+| Word `entrega-registro-41-semana-46-2026.docx`: transfer and cash rows, total $220,953.12, cash breakdown $19,600.00, «IMPORTE DE ENTREGA $19,600.00», one embedded image | `EDITOR` | passed |
+| Reportes shows the record with income $236,741.30, commission $15,388.18, return $221,353.12; `Reporte_2026_Mes_11_Empresa_22.xlsx` holds the same values in its block, `TOTAL`, and `TOTAL GLOBAL` rows | `EDITOR` | passed |
+| Editing the confirmed record reopens it («Registro reabierto», with reason); Reportes no longer includes it. Reconfirming includes it again | `EDITOR` | passed |
+| History shows «Efectivo solicitado: — → $20,000.00» and «Comisión por efectivo: — → 2.00%» in «Entrega preparada» | `EDITOR` | passed |
+| Detail shows no «Editar», «Reabrir», «Confirmar», or «Eliminar»; image `200 image/png`; history readable | `VIEWER` | passed |
+| Delivery screen is read-only: no editable inputs, no «Guardar entrega» or «Generar recibo (Word)» | `VIEWER` | passed |
+| Empresas shows no «Nueva empresa» and no action menus; `/records/new` redirects to `/records` | `VIEWER` | passed |
+| Deleting record `41` and company 22 through the UI: no rows left; log `record.deleted ... previous_status=CONFIRMED history_events=7 ... deliveries=1` and `company.deleted ... records=0` | `EDITOR` | passed |
+
+**Findings.**
+
+1. `phpunit.xml` declared `QUEUE_CONNECTION=sync`, but the container's `QUEUE_CONNECTION=database` won, so the suite queued jobs in `tpvs_test` instead of running them. Fixed with a forced `<server>` entry; see [`../backend/testing.md`](../backend/testing.md).
+2. Deleting a record logged `404` for `GET /api/records/41`: the cache of the deleted record was dropped while the detail screen still observed it, so it was fetched again. Fixed: the deleting screens stop observing the record once the delete succeeds (`record-deletion-cache.test.ts`). Rechecked with a manual QA record (`42`) and the history panel open: only `DELETE /api/records/42 204`, no console errors. The QA record and its company `QA SPEC38 Borrado` were then deleted.
+
+No finding was added to the backlog. No finding blocks the journey.
+
+**Checks:** `make test` passed (596 tests, 3191 assertions), including `EndToEndJourneyTest` and `ViewerAuthorizationMatrixTest`; Pint passed on the new PHP test files; `npm test` passed (371 tests); `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed.
+
+**Not checked in the browser:** the `403` of each mutating endpoint for `VIEWER`, which `ViewerAuthorizationMatrixTest` covers. The checkpoint only checked that the UI offers no mutation to `VIEWER`.

@@ -27,22 +27,11 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | — | Change history grouped by event (`history_events` + `history_changes`, one panel entry per action) | 31 | Complete |
 | — | Optional edit reason, compact save bar, and collapsed history | 36 | Complete |
 | — | Physical record deletion, `CANCELED` removed, daily purge of `ERROR` records older than 30 days, four dashboard cards | 37 | Complete |
-| 8.16 | End-to-end integration | — | Pending |
+| 8.16 | End-to-end integration (journey test, `VIEWER` authorization matrix, real-model checkpoint) | 38 | Complete |
 | 8.17 | Release testing | — | Pending |
 | 8.18 | Office LAN deployment | — | Pending |
 
 ## Pending Phases
-
-### 8.16 — End-to-End Integration
-
-Verify the whole journey with persisted data and role enforcement:
-
-```text
-Supplier image (WhatsApp, manual) -> Upload -> AI -> Review -> Confirm
-  -> Prepare delivery -> Word -> Reports -> Excel
-```
-
-WhatsApp stays a manual source; no direct integration is added in the MVP.
 
 ### 8.17 — Release Testing
 
