@@ -36,13 +36,10 @@ The dashboard works as a work center, not as an analytics dashboard.
 ```text
 Good morning, Maria                    + New
 
-Needs review      4
-Errors            1
 Pending           3
-Processing        2
-
 Confirmed        128
-Canceled           5
+Needs review      4
+Processing        2
 
 Recent activity
 - Company A · Week 38 · Confirmed
@@ -368,7 +365,6 @@ Never include:
 - `PROCESSING`
 - `NEEDS_REVIEW`
 - `ERROR`
-- `CANCELED`
 
 ## 13. Excel
 
@@ -389,7 +385,7 @@ There is no AI extraction sheet.
 | Review | Yes | No |
 | Edit | Yes | No |
 | Confirm | Yes | No |
-| Cancel | Yes | No |
+| Delete record (`NEEDS_REVIEW`, `ERROR`, `CONFIRMED`) | Yes | No |
 | Prepare delivery | Yes | No |
 | Generate Word | Yes | No |
 | Generate Excel | Yes | Yes |

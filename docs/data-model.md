@@ -70,7 +70,7 @@ Represents one received document/image and the business record attached to it.
 | id | UUID / bigint | Yes | Primary key |
 | company_id | FK nullable | No for provisional IMAGE | References `Company`; required for MANUAL creation and confirmation |
 | source | enum | Yes | `IMAGE` or `MANUAL` |
-| status | enum | Yes | `PENDING`, `PROCESSING`, `NEEDS_REVIEW`, `ERROR`, `CONFIRMED`, `CANCELED` |
+| status | enum | Yes | `PENDING`, `PROCESSING`, `NEEDS_REVIEW`, `ERROR`, `CONFIRMED`; a DB check constraint enforces it (SPEC 37 removed `CANCELED`) |
 | week | integer nullable | No for provisional IMAGE | Week identifier within the year; required for MANUAL creation and confirmation |
 | year | integer nullable | No for provisional IMAGE | Calendar year for the record period; required for MANUAL creation and confirmation |
 | week_start_date | date nullable | No for provisional IMAGE | Start date for the business period; required for MANUAL creation and confirmation |
@@ -87,6 +87,8 @@ Relationships:
 - `Record 1:N RecordDetail`
 - `Record 1:N HistoryEvent`
 - `Record 0:1 Delivery`
+
+Deletion (SPEC 37): `DeleteRecord` deletes the `history_events` of the record first, because `history_events.record_id` and `delivery_id` restrict deletion, and then the `records` row. Details, Image, AI processings, Delivery and cash denominations fall through their cascading foreign keys. The Image file is removed from `record_images` after the commit.
 
 Important rule:
 - An image-based record has one image.
@@ -237,7 +239,7 @@ Store the human change history, grouped by event (SPEC 31). One `HistoryEvent` i
 | reason | text | Yes | Editor's optional reason (empty string when none was given) or a fixed reason |
 | created_at | datetime | Yes | Action timestamp; no `updated_at` |
 
-Foreign keys to `records`, `deliveries`, and `users` restrict deletion. `record_id`, `delivery_id`, `user_id`, `action`, and `created_at` are indexed.
+Foreign keys to `records`, `deliveries`, and `users` restrict deletion. Deleting a record or a company removes its history explicitly, in the same transaction (SPEC 35 and SPEC 37). `record_id`, `delivery_id`, `user_id`, `action`, and `created_at` are indexed.
 
 ### HistoryChange (`history_changes`)
 
@@ -265,7 +267,6 @@ Relationships:
 | `record_corrected` | Replacement in `NEEDS_REVIEW` of a Record that was `CONFIRMED` before | one per changed field, or none | Editor's optional reason (may be empty) | null |
 | `record_reopened` | Replacement of a `CONFIRMED` Record | `status` `CONFIRMED` → `NEEDS_REVIEW`, then one per changed field | Editor's optional reason (may be empty) | null |
 | `record_confirmed` | Confirmation | `status` `NEEDS_REVIEW` → `CONFIRMED` | Fixed reason by source | null |
-| `record_canceled` | Cancellation | `status` previous state → `CANCELED` | Editor's reason | null |
 | `delivery_created` | First delivery preparation | null → value for each persisted field and denomination | `Preparación de entrega creada` | Delivery id |
 | `delivery_updated` | Delivery update with differences | one per changed field or denomination | `Preparación de entrega actualizada` | Delivery id |
 | `document_generated` | Successful Word generation | none | `Documento Word generado` | Delivery id |
@@ -286,7 +287,7 @@ Value conventions:
 - Delivery creation writes one change per persisted field with a null previous value. Delivery updates write only changed fields; an identical update writes no event.
 - Values are canonicalized before comparison, so formatting-only differences do not create changes.
 - AI transitions and retries are not written to the history; `AIProcessing` remains their technical evidence.
-- The history is append-only: no update or delete endpoint exists, and events and changes cannot be edited by clients.
+- The history is append-only: no update endpoint exists, and events and changes cannot be edited by clients. The only deletion is the physical deletion of a record (SPEC 37) or of a company (SPEC 35), which removes its events and changes with it; the server log keeps the trace.
 
 ## 11. DeliveryCashDenomination
 

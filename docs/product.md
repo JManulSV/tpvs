@@ -42,7 +42,7 @@ Goals:
 - Review AI-extracted data.
 - Correct missing or wrong fields.
 - Validate calculations.
-- Confirm or cancel records.
+- Confirm records or delete the ones that are wrong or duplicated.
 - Generate reports and delivery documents.
 - Consult history and prior processing attempts.
 
@@ -63,7 +63,7 @@ Included:
 - AI extraction orchestration.
 - Backend validation.
 - Human review and confirmation.
-- Cancellation of invalid records.
+- Deletion of invalid or duplicated records.
 - Weekly and company totals.
 - Excel export.
 - Word document generation.
@@ -134,12 +134,12 @@ Requirements:
 - Review AI-extracted data before it becomes official.
 - Correct fields and add missing information.
 - Validate calculations through the backend.
-- Explicitly confirm or cancel a record that requires review.
+- Explicitly confirm a record that requires review, or delete it.
 
 User stories:
 - As the Editor, I want to review the AI output so I can fix mistakes before confirmation.
 - As the Editor, I want to confirm an image-based record only after the backend validates it.
-- As the Editor, I want to cancel an invalid record so it does not affect reports.
+- As the Editor, I want to delete an invalid or duplicated record so it does not affect reports or the list.
 
 ### Reporting
 Requirements:

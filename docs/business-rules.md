@@ -12,7 +12,8 @@ For image-based records, AI interprets the image, the backend validates the fina
 - `NEEDS_REVIEW`
 - `ERROR`
 - `CONFIRMED`
-- `CANCELED`
+
+There is no state for a discarded record. An Editor deletes it physically (SPEC 37, see section 12), and it no longer exists.
 
 ### State Meaning
 
@@ -23,7 +24,6 @@ For image-based records, AI interprets the image, the backend validates the fina
 | `NEEDS_REVIEW` | AI finished, but human review is required | No |
 | `ERROR` | A technical failure occurred | No |
 | `CONFIRMED` | Record was reviewed, validated, and approved | Yes |
-| `CANCELED` | Record is invalid and should be ignored in totals | No |
 
 ## 3. Allowed Transitions
 
@@ -34,10 +34,10 @@ For image-based records, AI interprets the image, the backend validates the fina
 | `PROCESSING` | `NEEDS_REVIEW` | AI extracted data that needs review |
 | `ERROR` | `PROCESSING` | Retry processing |
 | `NEEDS_REVIEW` | `CONFIRMED` | User validates and confirms |
-| `NEEDS_REVIEW` | `CANCELED` | User rejects the record |
-| `ERROR` | `CANCELED` | User discards a record that cannot be processed |
 | `CONFIRMED` | `NEEDS_REVIEW` | A confirmed record is modified |
 | `NEEDS_REVIEW` | `CONFIRMED` | Modified record is revalidated and approved |
+
+Deleting a record in `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED` is not a transition: the record is removed (section 12). `ERROR` records not updated for 30 days are removed the same way by the daily purge.
 
 ## 4. Modification Rule for Confirmed Records
 
@@ -76,14 +76,13 @@ A record is valid for confirmation only when it has a percentage, every movement
 
 ## 6. Report Inclusion Rule
 
-Only `CONFIRMED` records are included in official reports, Excel, and Word documents.
+Only `CONFIRMED` records are included in official reports, Excel, and Word documents. A deleted record (SPEC 37) is no longer in any report, so the report of a month that contained a confirmed record changes when that record is deleted.
 
 Excluded:
 - `PENDING`
 - `PROCESSING`
 - `NEEDS_REVIEW`
 - `ERROR`
-- `CANCELED`
 
 ## 7. Operational Rules
 
@@ -99,7 +98,7 @@ Excluded:
 - If the Record's current return total differs from the Delivery's prepared return amount, the preparation is stale and must be updated before Word generation.
 - Every image processing attempt must be preserved.
 - The final image replaces the active one; old images are not part of the active record flow.
-- The change history (`history_events` and `history_changes`) is the only required audit mechanism for the MVP.
+- The change history (`history_events` and `history_changes`) is the only required audit mechanism for the MVP. It belongs to its record: deleting the record deletes its history, and the server log keeps the trace of the deletion (SPEC 37).
 
 ## 8. Business Week and Year Rule
 
@@ -203,24 +202,26 @@ Both sources use the same financial business validation rules. Image-derived rec
 - Each successful generation writes one `document_generated` event with `delivery_id`, the reason `Documento Word generado`, and no changes. Blocked or failed generation writes no event.
 - Generation never changes the Record, Delivery, denominations, or Image. The generated file is not stored.
 
-## 12. Review, Correction, Confirmation, and Cancellation Rules
+## 12. Review, Correction, Confirmation, and Deletion Rules
 
-- Only an authenticated `EDITOR` may correct, reopen, confirm, cancel, or retry a record. `VIEWER` may read records, images, AI diagnostics, and change history but cannot mutate them.
+- Only an authenticated `EDITOR` may correct, reopen, confirm, delete, or retry a record. `VIEWER` may read records, images, AI diagnostics, and change history but cannot mutate them.
 - A record in `NEEDS_REVIEW` may be corrected by replacing its complete business aggregate: company, business period, and ordered movements. Correction preserves `source`, `status`, the associated Image, and the existing `AIProcessing` result.
 - A `CONFIRMED` record may be reopened by submitting the same complete aggregate replacement. The record moves to `NEEDS_REVIEW`; the Editor must confirm it again through the separate confirmation step. Reopening preserves `source`, the associated Image, and the existing `AIProcessing` result.
 - Correction and reopening accept an optional reason. They must not re-run AI, replace the image after AI attempts, or alter the normalized/raw AI result.
 - A replacement of a `NEEDS_REVIEW` aggregate writes one event with the authenticated user, reason (possibly empty), and timestamp, and one change per modified field with its previous and new value. The event is `record_reviewed` if the record was never `CONFIRMED`, or `record_corrected` if it was. A replacement without differences writes the same event with no changes. Reopening writes one `record_reopened` event whose first change is `status` `CONFIRMED -> NEEDS_REVIEW`, followed by the field changes. A no-change replacement of a `CONFIRMED` record is rejected with `422 RECORD_UPDATE_NO_CHANGES`, keeps the record `CONFIRMED`, and writes no history.
 - A record may be confirmed only from `NEEDS_REVIEW`, after backend revalidation of the complete aggregate and financial rules.
 - AI issues are review signals, not a permanent confirmation block. Once the Editor has corrected the aggregate so it is complete and valid, unresolved AI issues do not prevent confirmation.
-- A record in `NEEDS_REVIEW` or `ERROR` may be canceled with a required reason. Cancellation changes the record to `CANCELED` and preserves its Image and `AIProcessing` evidence.
-- A `CONFIRMED`, `PENDING`, or `PROCESSING` record cannot be canceled in this workflow. `PENDING` and `PROCESSING` may still have work in flight; `CONFIRMED` records follow the audited reopening workflow.
-- Creation, correction, reopening, confirmation, and cancellation are transactional with their history events. A failure must leave no partial record, detail, state, or audit changes.
+- An `EDITOR` may delete a record in `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED` (SPEC 37). Deletion is physical and irreversible. It removes the record, its movements, its Image and the file on disk, its AI processings, its Delivery and cash breakdown, and its history. The UI asks for confirmation, and no reason is required; the server log keeps the record id, company id, previous state, and the counts removed, without supplier data.
+- A `PENDING` or `PROCESSING` record cannot be deleted (`409 RECORD_DELETION_BLOCKED`): its AI job is in flight and would write to a missing row.
+- The daily purge `records:purge-errors` (02:00, business timezone) deletes `ERROR` records whose `updated_at` is more than 30 days old. Records in `NEEDS_REVIEW` and `CONFIRMED` are never purged automatically.
+- Creation, correction, reopening, confirmation, and deletion are transactional with their history events. A failure must leave no partial record, detail, state, or audit changes. Image files are removed only after the transaction commits.
 - History events for this workflow (SPEC 31) use these actions; Laravel chooses the action, the frontend only labels it:
   - `record_created` with a `status` change from null to `CONFIRMED` (manual) or `PENDING` (image);
   - `record_reviewed` for a `NEEDS_REVIEW` replacement of a record that was never `CONFIRMED`, and `record_corrected` once it was. "Was `CONFIRMED`" means the record has a `status` change to `CONFIRMED`;
   - `record_reopened` for a `CONFIRMED` replacement: the `status` change to `NEEDS_REVIEW`, then the field changes;
-  - `record_confirmed` with a `status` change to `CONFIRMED` and the source-appropriate fixed reason;
-  - `record_canceled` with a `status` change to `CANCELED` and the Editor's reason.
+  - `record_confirmed` with a `status` change to `CONFIRMED` and the source-appropriate fixed reason.
+
+  Deletion writes no history event: the history of the deleted record disappears with it (SPEC 37).
 
 ### History Value Conventions
 
