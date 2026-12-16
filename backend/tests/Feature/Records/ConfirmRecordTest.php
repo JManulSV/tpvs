@@ -8,6 +8,7 @@ use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
+use App\Models\Company;
 use App\Models\HistoryChange;
 use App\Models\Image;
 use App\Models\Record;
@@ -179,6 +180,38 @@ class ConfirmRecordTest extends TestCase
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
         $this->assertNoHistoryWritten();
+    }
+
+    /**
+     * SPEC 39 (F3): an image record whose company is unresolved cannot be
+     * confirmed. Once EDITOR assigns a company, the same record can be confirmed.
+     */
+    public function test_image_record_without_a_company_cannot_be_confirmed_until_one_is_assigned(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = $this->createRecordWithDetails(null, [
+            'source' => RecordSource::IMAGE,
+            'status' => RecordStatus::NEEDS_REVIEW,
+        ]);
+        $record->update(['company_id' => null]);
+        $image = Image::factory()->for($record)->create();
+        AiProcessing::factory()->for($image)->create();
+
+        $this->actingAs($editor, 'web')
+            ->postJson('/api/records/'.$record->id.'/confirm', [])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'RECORD_CONFIRMATION_BLOCKED')
+            ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
+
+        $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
+        $this->assertNoHistoryWritten();
+
+        $record->update(['company_id' => Company::factory()->create()->id]);
+
+        $this->actingAs($editor, 'web')
+            ->postJson('/api/records/'.$record->id.'/confirm', [])
+            ->assertOk()
+            ->assertJsonPath('data.status', RecordStatus::CONFIRMED->value);
     }
 
     public function test_confirmation_rejects_image_record_without_commission_percentage(): void

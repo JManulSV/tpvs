@@ -5,6 +5,7 @@ namespace Tests\Feature\Records;
 use App\Domain\Records\Actions\DeleteRecord;
 use App\Enums\AiProcessingStatus;
 use App\Enums\HistoryAction;
+use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
@@ -21,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -112,6 +114,75 @@ class DeleteRecordTest extends TestCase
         $this->assertDatabaseMissing('deliveries', ['id' => $delivery->id]);
         $this->assertDatabaseMissing('delivery_cash_denominations', ['id' => $denomination->id]);
         $this->assertDatabaseMissing('history_events', ['id' => $event->id]);
+    }
+
+    /**
+     * SPEC 39 (F9): a deleted CONFIRMED record leaves the monthly report and the
+     * Excel export. It is reported before deletion, so the test is not vacuous.
+     */
+    public function test_a_deleted_confirmed_record_leaves_the_report_and_the_excel_export(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $company = Company::factory()->create(['name' => 'Empresa Borrada F9']);
+        $record = Record::factory()->for($company)->create([
+            'status' => RecordStatus::CONFIRMED,
+            'source' => RecordSource::MANUAL,
+            'year' => 2026,
+            'week' => 38,
+            'week_start_date' => '2026-09-14',
+            'week_end_date' => '2026-09-20',
+            'commission_percentage' => '2.00',
+            'commission' => '200.00',
+            'return_amount' => '9800.00',
+        ]);
+        RecordDetail::factory()->for($record)->create([
+            'order' => 1,
+            'income' => '10000.00',
+            'affiliation' => 'AFF-F9',
+            'bank' => 'LUUM',
+        ]);
+
+        $this->actingAs($editor, 'web');
+
+        $before = $this->getJson('/api/reports?year=2026&month=9')->assertOk()->json('data');
+        $this->assertContains($record->id, array_column($before['records'], 'id'));
+        $this->assertContains('Empresa Borrada F9', $this->reportWorkbookValues('/api/documents/excel?year=2026&month=9'));
+
+        $this->deleteJson('/api/records/'.$record->id)->assertNoContent();
+
+        $after = $this->getJson('/api/reports?year=2026&month=9')->assertOk()->json('data');
+        $this->assertNotContains($record->id, array_column($after['records'], 'id'));
+        $this->assertSame(0, $after['totals']['records_count']);
+        $this->assertNotContains('Empresa Borrada F9', $this->reportWorkbookValues('/api/documents/excel?year=2026&month=9'));
+    }
+
+    /**
+     * @return list<string|float>
+     */
+    private function reportWorkbookValues(string $uri): array
+    {
+        $response = $this->get($uri)->assertOk();
+        $path = tempnam(sys_get_temp_dir(), 'test-xlsx-');
+        file_put_contents($path, $response->streamedContent());
+
+        try {
+            $spreadsheet = IOFactory::load($path);
+        } finally {
+            @unlink($path);
+        }
+
+        $values = [];
+        foreach ($spreadsheet->getAllSheets() as $sheet) {
+            foreach ($sheet->toArray(null, true, false, false) as $row) {
+                foreach ($row as $value) {
+                    if ($value !== null && $value !== '') {
+                        $values[] = is_int($value) ? (float) $value : $value;
+                    }
+                }
+            }
+        }
+
+        return $values;
     }
 
     public function test_the_cancel_endpoint_no_longer_exists(): void

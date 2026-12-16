@@ -90,6 +90,26 @@ class RecordExtractionServiceTest extends TestCase
         $this->assertContains('COMPANY_NOT_FOUND', array_column($issues, 'code'));
     }
 
+    /**
+     * SPEC 39 (F3): a name that is not in the catalog at all, not just a near
+     * match, leaves the company unresolved and keeps the extracted name as the
+     * evidence the reviewer sees.
+     */
+    public function test_it_leaves_company_unresolved_when_the_extracted_name_is_not_in_the_catalog(): void
+    {
+        Company::factory()->create(['name' => 'Example Co']);
+        $record = $this->imageRecord();
+
+        $issues = $this->service()->apply($record, $this->extraction('EVENTOS'));
+
+        $this->assertNull($record->fresh()->company_id);
+        $issue = collect($issues)->firstWhere('code', 'COMPANY_NOT_FOUND');
+        $this->assertNotNull($issue);
+        $this->assertSame('record.company_name', $issue['path']);
+        $this->assertSame('EVENTOS', $issue['value']);
+        $this->assertSame(RecordStatus::PROCESSING, $record->fresh()->status);
+    }
+
     public function test_it_leaves_company_unresolved_when_extracted_name_is_blank_after_trim(): void
     {
         Company::factory()->create(['name' => 'Acme']);

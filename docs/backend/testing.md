@@ -69,3 +69,10 @@ SPEC 38 adds two cross-module tests:
 
 - `EndToEndJourneyTest` runs the whole journey through the HTTP API as an `EDITOR`: company, image upload, AI extraction, review, confirmation, delivery with a transfer/cash split, Word, report, Excel, and reopening. Ollama is faked with `Http::fake`, and `Http::preventStrayRequests()` fails the test on any other outgoing request. The queue is synchronous, so `ProcessImageJob` runs inside the upload request. The test checks that the record is absent from `GET /api/reports` and the Excel before confirmation and after reopening, that the report and the Excel repeat the record's own totals, that the Word prints the amounts the API returned, and the order of the history events.
 - `ViewerAuthorizationMatrixTest` sends a valid request as `VIEWER` to each of the 12 mutating API routes and expects `403` with every row of the written tables and every file of the `record_images` disk unchanged. `test_every_mutating_api_route_is_in_the_matrix` compares the matrix with the registered `POST`, `PUT`, `PATCH`, and `DELETE` routes under `api/`, except `api/auth/login` and `api/auth/logout`. A new mutating route fails it until the route is added to the matrix.
+
+SPEC 39 adds one test per failure case that had no automated check, each in the test file of its module, with no shared "release" test file:
+
+- `ProcessImageJobTest`: an extraction whose values are all `null` with one movement stays `NEEDS_REVIEW` with `MISSING_VALUE` issues and no history, and confirmation returns `409` (F1). An extraction without movements ends in `ERROR` with the safe code `AI_EXTRACTION_INVALID_STRUCTURE` (F1).
+- `RecordExtractionServiceTest`: a name that is not in the catalog leaves `company_id` `null`, reports `COMPANY_NOT_FOUND` with the extracted name as its value, and keeps the record in `PROCESSING` (F3).
+- `ConfirmRecordTest`: an image record with every business field but no company returns `409`, and confirms once a company is assigned (F3).
+- `DeleteRecordTest`: a deleted `CONFIRMED` record is in `GET /api/reports` and in the Excel export before deletion, and absent from both after it (F9).
