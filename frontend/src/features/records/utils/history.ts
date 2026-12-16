@@ -36,6 +36,9 @@ const deliveryFieldLabels: Record<string, string> = {
   delivered_by_name: "Entrega realizada por",
   received_by_name: "Recibido por",
   prepared_return_amount: "Importe preparado",
+  // The transfer/cash split inputs (SPEC 28). Their derived amounts have no history.
+  requested_cash_amount: "Efectivo solicitado",
+  cash_commission_percentage: "Comisión por efectivo",
 };
 
 const denominationPattern = /^denominations\[(\d+(?:\.\d{1,2})?)\]$/;
@@ -70,10 +73,10 @@ export function historyValue(fieldName: string, value: string | null): string {
   if (fieldName === "status") {
     return recordStatusMeta[value as RecordStatus]?.label ?? value;
   }
-  if (fieldName === "prepared_return_amount") return formatMoney(value);
+  if (fieldName === "prepared_return_amount" || fieldName === "requested_cash_amount") return formatMoney(value);
   if (denominationPattern.test(fieldName)) return value;
   if (fieldName.endsWith(".income")) return formatMoney(value);
-  if (fieldName === "commission_percentage") return `${value}%`;
+  if (fieldName === "commission_percentage" || fieldName === "cash_commission_percentage") return `${value}%`;
 
   return value;
 }
