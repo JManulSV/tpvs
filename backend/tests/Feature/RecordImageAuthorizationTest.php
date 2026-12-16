@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Domain\Images\RecordImageStorage;
-use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
 use App\Models\Image;
@@ -106,23 +105,6 @@ class RecordImageAuthorizationTest extends TestCase
         $this->assertCount(1, Storage::disk('record_images')->allFiles());
     }
 
-    public function test_canceled_record_rejects_upload_before_storing_the_file(): void
-    {
-        Storage::fake('record_images');
-        $record = Record::factory()->create(['status' => RecordStatus::CANCELED]);
-
-        $response = $this->actingAs(User::factory()->create(['role' => UserRole::EDITOR]), 'web')
-            ->post('/api/records/'.$record->id.'/image', [
-                'image' => $this->pngUpload(),
-            ]);
-
-        $response->assertConflict()
-            ->assertJsonPath('code', 'IMAGE_UPLOAD_BLOCKED')
-            ->assertJsonPath('details.reason', 'RECORD_CANCELED');
-        $this->assertDatabaseMissing('images', ['record_id' => $record->id]);
-        Storage::disk('record_images')->assertDirectoryEmpty('');
-    }
-
     public function test_database_failure_cleans_up_the_staged_file(): void
     {
         Storage::fake('record_images');
@@ -211,19 +193,5 @@ class RecordImageAuthorizationTest extends TestCase
         $this->actingAs($user, 'web')
             ->get('/api/records/'.$record->id.'/image')
             ->assertNotFound();
-    }
-
-    public function test_canceled_record_image_is_not_accessible(): void
-    {
-        Storage::fake('record_images');
-        $record = Record::factory()->create(['status' => RecordStatus::CANCELED]);
-        Storage::disk('record_images')->put('canceled.png', $this->pngUpload()->getContent());
-        Image::factory()->for($record)->create(['file_path' => 'canceled.png']);
-
-        $this->actingAs(User::factory()->create(['role' => UserRole::EDITOR]), 'web')
-            ->getJson('/api/records/'.$record->id.'/image')
-            ->assertConflict()
-            ->assertJsonPath('code', 'IMAGE_ACCESS_BLOCKED')
-            ->assertJsonPath('details.reason', 'RECORD_CANCELED');
     }
 }

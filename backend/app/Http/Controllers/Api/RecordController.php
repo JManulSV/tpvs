@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Domain\Records\Actions\CancelRecord;
 use App\Domain\Records\Actions\ConfirmRecord;
 use App\Domain\Records\Actions\CreateManualRecord;
 use App\Domain\Records\Actions\DeleteRecord;
@@ -10,7 +9,6 @@ use App\Domain\Records\Actions\UpdateRecord;
 use App\Domain\Records\RecordFilters;
 use App\Domain\Records\RecordQuery;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Records\CancelRecordRequest;
 use App\Http\Requests\Records\ConfirmRecordRequest;
 use App\Http\Requests\Records\DeleteRecordRequest;
 use App\Http\Requests\Records\IndexRecordHistoryRequest;
@@ -81,13 +79,6 @@ class RecordController extends Controller
     public function confirm(ConfirmRecordRequest $request, Record $record, ConfirmRecord $confirmRecord): RecordResource
     {
         $record = $confirmRecord->handle($record, $request->user()->id);
-
-        return new RecordResource($record->loadResourceAggregates());
-    }
-
-    public function cancel(CancelRecordRequest $request, Record $record, CancelRecord $cancelRecord): RecordResource
-    {
-        $record = $cancelRecord->handle($record, $request->user()->id, $request->validated('reason'));
 
         return new RecordResource($record->loadResourceAggregates());
     }

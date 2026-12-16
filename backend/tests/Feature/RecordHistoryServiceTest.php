@@ -217,8 +217,8 @@ class RecordHistoryServiceTest extends TestCase
             $this->service()->statusChange(null, RecordStatus::PENDING),
         );
         $this->assertSame(
-            ['field_name' => 'status', 'previous_value' => 'ERROR', 'new_value' => 'CANCELED'],
-            $this->service()->statusChange(RecordStatus::ERROR, RecordStatus::CANCELED),
+            ['field_name' => 'status', 'previous_value' => 'ERROR', 'new_value' => 'CONFIRMED'],
+            $this->service()->statusChange(RecordStatus::ERROR, RecordStatus::CONFIRMED),
         );
     }
 

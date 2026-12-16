@@ -114,6 +114,18 @@ class DeleteRecordTest extends TestCase
         $this->assertDatabaseMissing('history_events', ['id' => $event->id]);
     }
 
+    public function test_the_cancel_endpoint_no_longer_exists(): void
+    {
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $record = Record::factory()->create(['status' => RecordStatus::NEEDS_REVIEW]);
+
+        $this->actingAs($editor, 'web')
+            ->postJson('/api/records/'.$record->id.'/cancel', ['reason' => 'Duplicated'])
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('records', ['id' => $record->id, 'status' => RecordStatus::NEEDS_REVIEW->value]);
+    }
+
     public function test_pending_and_processing_records_cannot_be_deleted(): void
     {
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);

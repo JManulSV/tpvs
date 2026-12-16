@@ -197,7 +197,7 @@ class DeliveryDocumentApiTest extends TestCase
 
     public function test_records_that_are_not_confirmed_are_blocked(): void
     {
-        foreach ([RecordStatus::NEEDS_REVIEW, RecordStatus::CANCELED] as $status) {
+        foreach ([RecordStatus::NEEDS_REVIEW, RecordStatus::PENDING] as $status) {
             $delivery = $this->preparedDelivery(status: $status);
 
             $this->assertBlocked($delivery, ['reason' => 'INVALID_RECORD_STATE']);

@@ -58,7 +58,6 @@ class DashboardApiTest extends TestCase
                         'pending' => 0,
                         'processing' => 0,
                         'confirmed_month' => 1,
-                        'canceled_month' => 0,
                     ],
                     'month_summary' => ['confirmed_count' => 1, 'return_total' => '9800.00'],
                     'recent_activity' => [[
@@ -101,8 +100,6 @@ class DashboardApiTest extends TestCase
         $this->record($company, RecordStatus::PENDING, $this->withoutPeriod());
         $this->record($company, RecordStatus::PROCESSING, $this->withoutPeriod());
         $this->record($company, RecordStatus::CONFIRMED, $old);
-        $this->record($company, RecordStatus::CANCELED, $old);
-        $this->record($company, RecordStatus::CANCELED);
 
         $this->actingAs($this->user(UserRole::EDITOR), 'web')
             ->getJson('/api/dashboard')
@@ -113,7 +110,6 @@ class DashboardApiTest extends TestCase
                 'pending' => 3,
                 'processing' => 1,
                 'confirmed_month' => 0,
-                'canceled_month' => 1,
             ]);
     }
 
@@ -149,12 +145,12 @@ class DashboardApiTest extends TestCase
     public function test_records_without_week_end_date_are_not_counted_in_month(): void
     {
         $company = Company::factory()->create();
-        $this->record($company, RecordStatus::CANCELED, $this->withoutPeriod());
+        $this->record($company, RecordStatus::CONFIRMED, $this->withoutPeriod());
 
         $this->actingAs($this->user(UserRole::EDITOR), 'web')
             ->getJson('/api/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.status_counts.canceled_month', 0)
+            ->assertJsonPath('data.status_counts.confirmed_month', 0)
             ->assertJsonPath('data.month_summary.confirmed_count', 0);
     }
 

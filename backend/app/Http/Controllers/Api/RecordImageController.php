@@ -3,9 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Domain\Images\Actions\ReplaceRecordImage;
-use App\Domain\Images\Exceptions\RecordImageBlocked;
 use App\Domain\Shared\Exceptions\DomainRuleException;
-use App\Enums\RecordStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Records\UploadRecordImageRequest;
 use App\Models\Image;
@@ -45,10 +43,6 @@ class RecordImageController extends Controller
     public function show(Request $request, Record $record): Response|StreamedResponse
     {
         Gate::authorize('viewImage', $record);
-
-        if ($record->status === RecordStatus::CANCELED) {
-            throw RecordImageBlocked::accessForCanceledRecord();
-        }
 
         $image = $record->image;
         if ($image === null || ! Storage::disk('record_images')->exists($image->file_path)) {

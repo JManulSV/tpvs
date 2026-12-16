@@ -38,7 +38,7 @@ class DeliveryDocumentEligibilityTest extends TestCase
 
     public function test_a_record_that_is_not_confirmed_is_blocked(): void
     {
-        foreach ([RecordStatus::NEEDS_REVIEW, RecordStatus::CANCELED, RecordStatus::ERROR] as $status) {
+        foreach ([RecordStatus::NEEDS_REVIEW, RecordStatus::PROCESSING, RecordStatus::ERROR] as $status) {
             $delivery = $this->delivery(status: $status);
 
             $this->assertBlocked(DocumentGenerationBlockedException::INVALID_RECORD_STATE, $delivery);

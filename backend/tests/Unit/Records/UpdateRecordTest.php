@@ -55,15 +55,6 @@ class UpdateRecordTest extends TestCase
         $this->assertNoHistoryWritten();
     }
 
-    public function test_a_canceled_record_cannot_be_updated(): void
-    {
-        $record = Record::factory()->create(['status' => RecordStatus::CANCELED]);
-
-        $this->expectExceptionObject(RecordUpdateBlocked::invalidState());
-
-        app(UpdateRecord::class)->handle($record, $this->payload($record, income: '1000.00'), User::factory()->create()->id);
-    }
-
     public function test_an_update_without_reason_writes_an_event_with_an_empty_reason(): void
     {
         $user = User::factory()->create();
