@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Records;
 
+use App\Enums\AiProcessingStatus;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
+use App\Models\AiProcessing;
+use App\Models\Image;
 use App\Models\Record;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -96,6 +99,41 @@ class ShowRecordTest extends TestCase
             ->assertJsonPath('data.income_total', '100.00')
             ->assertJsonMissingPath('data.commission_total')
             ->assertJsonMissingPath('data.return_total');
+    }
+
+    /**
+     * SPEC 39 (F2): a record whose AI extraction failed on invalid JSON shows the
+     * safe status, code and issues, but never the raw model response.
+     */
+    public function test_a_failed_extraction_does_not_expose_the_raw_model_response(): void
+    {
+        $record = Record::factory()->create([
+            'source' => RecordSource::IMAGE,
+            'status' => RecordStatus::ERROR,
+            'company_id' => null,
+        ]);
+        $image = Image::factory()->for($record)->create();
+        AiProcessing::factory()->for($image)->create([
+            'status' => AiProcessingStatus::ERROR,
+            'error_message' => 'AI_EXTRACTION_INVALID_STRUCTURE',
+            'result' => [
+                'prompt_version' => 'v6',
+                'raw_response' => 'RAW-MODEL-TEXT-F2-{invalid',
+                'issues' => [['path' => '$', 'code' => 'INVALID_JSON', 'severity' => 'error', 'message' => 'The provider response is not valid JSON.']],
+            ],
+        ]);
+
+        $user = User::factory()->create(['role' => UserRole::VIEWER]);
+
+        $response = $this->actingAs($user, 'web')
+            ->getJson('/api/records/'.$record->id)
+            ->assertOk()
+            ->assertJsonPath('data.ai_processing.status', AiProcessingStatus::ERROR->value)
+            ->assertJsonPath('data.ai_processing.issues.0.code', 'INVALID_JSON')
+            ->assertJsonMissingPath('data.ai_processing.raw_response');
+
+        $this->assertStringNotContainsString('RAW-MODEL-TEXT-F2', $response->getContent());
+        $this->assertStringNotContainsString('raw_response', $response->getContent());
     }
 
     public function test_show_returns_not_found_for_unknown_record(): void

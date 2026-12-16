@@ -201,7 +201,8 @@ class ConfirmRecordTest extends TestCase
             ->postJson('/api/records/'.$record->id.'/confirm', [])
             ->assertStatus(409)
             ->assertJsonPath('code', 'RECORD_CONFIRMATION_BLOCKED')
-            ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED');
+            ->assertJsonPath('details.reason', 'BUSINESS_VALIDATION_FAILED')
+            ->assertJsonPath('message', 'The image record cannot be confirmed until its business data is valid.');
 
         $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
         $this->assertNoHistoryWritten();
