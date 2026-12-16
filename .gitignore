@@ -6,7 +6,8 @@
 .opencode/skills/cache/
 .opencode/skills/temp/
 
-/test-images/
+/test-images/*
+!/test-images/ilegible.jpeg
 
 # --- Python Files ---
 __pycache__/

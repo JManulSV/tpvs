@@ -44,6 +44,8 @@ Las rutas de las pruebas son relativas a `backend/tests/`. Cada caso se verifica
 docker compose exec -T tpvs-backend php -r '$in=imagecreatefromstring(stream_get_contents(STDIN)); $w=imagesx($in); $h=imagesy($in); $f=(int)$argv[1]; $b=(int)$argv[2]; $flat=imagecreatetruecolor($w,$h); imagefill($flat,0,0,imagecolorallocate($flat,255,255,255)); imagealphablending($flat,true); imagecopy($flat,$in,0,0,0,0,$w,$h); $sw=intdiv($w,$f); $sh=intdiv($h,$f); $small=imagecreatetruecolor($sw,$sh); imagecopyresampled($small,$flat,0,0,0,0,$sw,$sh,$w,$h); $big=imagecreatetruecolor($w,$h); imagecopyresampled($big,$small,0,0,0,0,$w,$h,$sw,$sh); for($i=0;$i<$b;$i++){ imagefilter($big,IMG_FILTER_GAUSSIAN_BLUR); } imagejpeg($big,null,70);' 8 2 < test-images/nuevo-formato.png > test-images/ilegible.jpeg
 ```
 
+`.gitignore` excluye `test-images/` salvo `test-images/ilegible.jpeg` (`!/test-images/ilegible.jpeg`), para que esta imagen sí se pueda versionar. El resto de `test-images/` sigue ignorado.
+
 SHA-256 de referencia: `0b6e07230890b9b2a3e0633db9fcfeeb225001fbe45a370c94696fde428b65e2`. Se probó con 8 y 2 pasadas: los importes y los nombres no se leen a simple vista, así que no hizo falta otra pasada.
 
 ## Cómo repetirla
