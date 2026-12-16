@@ -1,8 +1,9 @@
 # Application server (production). Used on top of the base, without the dev override:
 #   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
 # Code is baked into the images (no bind mounts) and only tpvs-web publishes a port.
-# Ollama does not run here: AI_OLLAMA_URL points to the AI PC (compose.ai-host.yaml).
-# HTTP only: login needs HTTPS (SESSION_SECURE_COOKIE), which arrives with roadmap 8.18.
+# Ollama runs in this same stack (tpvs-ollama, no published port). It is not optional here:
+# the profile is reset so it starts with `up`. AI_OLLAMA_URL defaults to it.
+# Ports: only tpvs-web publishes, on 80 (redirect) and 443 (TLS).
 
 # Production build of the backend image, shared by migrate, backend and worker.
 x-backend-prod-build: &backend-prod-build
@@ -17,7 +18,7 @@ x-backend-prod-build: &backend-prod-build
 x-laravel-prod-env: &laravel-prod-env
   APP_ENV: production
   APP_DEBUG: "false"
-  AI_OLLAMA_URL: ${AI_OLLAMA_URL:?AI_OLLAMA_URL is required (the AI PC, e.g. http://<ai-pc-ip>:11434)}
+  AI_OLLAMA_URL: ${AI_OLLAMA_URL:-http://tpvs-ollama:11434}
 
 services:
   # Production has no test database, so the init-script bind mount is dropped.
@@ -67,6 +68,16 @@ services:
     environment:
       # The BFF reaches Laravel through nginx, never php-fpm directly.
       LARAVEL_API_URL: http://tpvs-web:8080
+
+  # Ollama in the same stack: reset the ai profile from compose.yaml so it always starts.
+  # No ports are published; only tpvs-backend, the worker and tpvs-ollama-pull reach it on the ai network.
+  tpvs-ollama:
+    profiles: !reset []
+    # Leaves room for the model in RAM next to the other containers (8 GB free are required).
+    mem_limit: 8g
+
+  tpvs-ollama-pull:
+    profiles: !reset []
 
   # The only entry point: :80 -> Next.js, :8080 (internal) -> php-fpm.
   tpvs-web:
