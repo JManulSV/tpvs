@@ -1,6 +1,6 @@
 # SPEC 38 — Integración de punta a punta
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 08, SPEC 09, SPEC 11, SPEC 12, SPEC 13, SPEC 27, SPEC 28, SPEC 31, SPEC 37
 > **Date:** 2026-12-16
 > **Objective:** Comprobar con una prueba automática y un checkpoint real que el recorrido imagen → IA → revisión → confirmación → entrega → Word → reportes → Excel funciona completo y que `VIEWER` no puede modificar nada.
@@ -88,20 +88,20 @@ Etiquetas nuevas del historial:
 
 ## Acceptance criteria
 
-- [ ] `EndToEndJourneyTest` pasa y cubre los diez pasos del plan, del alta de la empresa al historial final.
-- [ ] En `EndToEndJourneyTest`, la única llamada HTTP saliente es la de Ollama, y la simula `Http::fake`.
-- [ ] Antes de confirmar y después de reabrir, el registro no aparece en `GET /api/reports` ni en el Excel.
-- [ ] El Word generado contiene el nombre de quien entrega y los importes en efectivo y por transferencia que devolvió la API.
-- [ ] Los totales del registro en `GET /api/reports` y en el Excel son iguales a los de `GET /api/records/{id}`.
-- [ ] `ViewerAuthorizationMatrixTest` tiene una fila por cada una de las 12 rutas de la tabla, y cada una responde `403` sin cambiar filas, atributos ni archivos.
-- [ ] Una ruta `api` que modifica datos y no está en la matriz hace fallar `test_every_mutating_api_route_is_in_the_matrix`.
-- [ ] En «Historial de cambios», `requested_cash_amount` se muestra como «Efectivo solicitado» con formato de importe y `cash_commission_percentage` como «Comisión por efectivo» con `%`.
-- [ ] El checkpoint con el modelo real y `nuevo-formato.png` llega de la subida al Excel como `EDITOR`, y está documentado en `docs/frontend/verification-log.md`.
-- [ ] Como `VIEWER`, el checkpoint no muestra ninguna acción de modificación en el detalle, la entrega, empresas ni captura.
-- [ ] Después del checkpoint no quedan en la base de desarrollo ni la empresa `QA SPEC38 Integración` ni su registro.
-- [ ] Cada hallazgo del checkpoint está corregido con su prueba o anotado en `docs/BACKLOG.md`.
-- [ ] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] La fila 8.16 de `docs/roadmap.md` cita el SPEC 38 y su estado refleja los hallazgos que siguen abiertos.
+- [x] `EndToEndJourneyTest` pasa y cubre los diez pasos del plan, del alta de la empresa al historial final.
+- [x] En `EndToEndJourneyTest`, la única llamada HTTP saliente es la de Ollama, y la simula `Http::fake`.
+- [x] Antes de confirmar y después de reabrir, el registro no aparece en `GET /api/reports` ni en el Excel.
+- [x] El Word generado contiene el nombre de quien entrega y los importes en efectivo y por transferencia que devolvió la API.
+- [x] Los totales del registro en `GET /api/reports` y en el Excel son iguales a los de `GET /api/records/{id}`.
+- [x] `ViewerAuthorizationMatrixTest` tiene una fila por cada una de las 12 rutas de la tabla, y cada una responde `403` sin cambiar filas, atributos ni archivos.
+- [x] Una ruta `api` que modifica datos y no está en la matriz hace fallar `test_every_mutating_api_route_is_in_the_matrix`.
+- [x] En «Historial de cambios», `requested_cash_amount` se muestra como «Efectivo solicitado» con formato de importe y `cash_commission_percentage` como «Comisión por efectivo» con `%`.
+- [x] El checkpoint con el modelo real y `nuevo-formato.png` llega de la subida al Excel como `EDITOR`, y está documentado en `docs/frontend/verification-log.md`.
+- [x] Como `VIEWER`, el checkpoint no muestra ninguna acción de modificación en el detalle, la entrega, empresas ni captura.
+- [x] Después del checkpoint no quedan en la base de desarrollo ni la empresa `QA SPEC38 Integración` ni su registro.
+- [x] Cada hallazgo del checkpoint está corregido con su prueba o anotado en `docs/BACKLOG.md`.
+- [x] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
+- [x] La fila 8.16 de `docs/roadmap.md` cita el SPEC 38 y su estado refleja los hallazgos que siguen abiertos.
 
 ## Decisions
 
