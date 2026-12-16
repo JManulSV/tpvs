@@ -385,7 +385,7 @@ describe("record action permissions", () => {
     });
   });
 
-  it.each<RecordStatus>(["PENDING", "PROCESSING", "CANCELED"])(
+  it.each<RecordStatus>(["PENDING", "PROCESSING"])(
     "offers no mutations for an editor when the record is %s",
     (status) => {
       expect(getRecordActionPermissions(record(status), true)).toEqual({
@@ -418,7 +418,7 @@ describe("record action permissions", () => {
   });
 
   it("offers no mutations to a viewer in any state", () => {
-    for (const status of ["PENDING", "PROCESSING", "NEEDS_REVIEW", "ERROR", "CONFIRMED", "CANCELED"] as const) {
+    for (const status of ["PENDING", "PROCESSING", "NEEDS_REVIEW", "ERROR", "CONFIRMED"] as const) {
       expect(getRecordActionPermissions(record(status), false)).toEqual({
         canCorrect: false,
         canConfirm: false,
@@ -469,8 +469,8 @@ describe("parseRecordListQuery", () => {
 describe("recordListHref", () => {
   it("omits empty values and the first page", () => {
     expect(recordListHref({ filters: {}, search: " ", page: 1 })).toBe("/records");
-    expect(recordListHref({ filters: { status: "CANCELED", year: undefined }, search: "", page: 1 })).toBe(
-      "/records?status=CANCELED",
+    expect(recordListHref({ filters: { status: "ERROR", year: undefined }, search: "", page: 1 })).toBe(
+      "/records?status=ERROR",
     );
   });
 

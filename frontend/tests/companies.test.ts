@@ -201,7 +201,7 @@ describe("companies service: update and delete", () => {
     const impact = {
       company: { id: 7, name: "Acme" },
       records_total: 5,
-      records_by_status: { CONFIRMED: 3, NEEDS_REVIEW: 1, CANCELED: 1 },
+      records_by_status: { CONFIRMED: 3, NEEDS_REVIEW: 1, ERROR: 1 },
       deliveries_count: 2,
       images_count: 4,
       history_events_count: 17,

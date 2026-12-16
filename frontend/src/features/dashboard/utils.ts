@@ -13,8 +13,7 @@ export type DashboardStatusCellId =
   | "error"
   | "pending"
   | "processing"
-  | "confirmed_month"
-  | "canceled_month";
+  | "confirmed_month";
 
 const cellStatus: Record<DashboardStatusCellId, RecordStatus> = {
   needs_review: "NEEDS_REVIEW",
@@ -22,7 +21,6 @@ const cellStatus: Record<DashboardStatusCellId, RecordStatus> = {
   pending: "PENDING",
   processing: "PROCESSING",
   confirmed_month: "CONFIRMED",
-  canceled_month: "CANCELED",
 };
 
 const monthNames = [
@@ -89,7 +87,7 @@ export function getStatusCellHref(
 ): string {
   const params = new URLSearchParams({ status: cellStatus[cell] });
 
-  if (cell === "confirmed_month" || cell === "canceled_month") {
+  if (cell === "confirmed_month") {
     params.set("year", String(period.year));
     params.set("month", String(period.month));
   }

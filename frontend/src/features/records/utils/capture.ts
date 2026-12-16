@@ -37,7 +37,7 @@ export function formatElapsed(ms: number): string {
 }
 
 export type AiReadingView = {
-  step: "queued" | "reading" | "ready" | "error" | "canceled";
+  step: "queued" | "reading" | "ready" | "error";
   elapsedLabel: string | null;
   slow: boolean;
 };
@@ -56,8 +56,6 @@ export function getAiReadingView(status: RecordStatus, elapsedMs: number): AiRea
       return { step: "ready", elapsedLabel: null, slow: false };
     case "ERROR":
       return { step: "error", elapsedLabel: null, slow: false };
-    case "CANCELED":
-      return { step: "canceled", elapsedLabel: null, slow: false };
     default:
       return { step: "error", elapsedLabel: null, slow: false };
   }

@@ -15,7 +15,6 @@ const cells: readonly StatusCell[] = [
   { id: "pending", label: "Pendientes", dotClass: "bg-status-pending" },
   { id: "processing", label: "Procesando", dotClass: "bg-status-processing" },
   { id: "confirmed_month", label: "Confirmados del mes", dotClass: "bg-status-confirmed" },
-  { id: "canceled_month", label: "Cancelados del mes", dotClass: "bg-status-canceled" },
 ];
 
 const cellClass =

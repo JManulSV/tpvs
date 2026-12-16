@@ -116,6 +116,5 @@ describe("getStatusCellHref", () => {
 
   it("links monthly cells with year and month", () => {
     expect(getStatusCellHref("confirmed_month", period)).toBe("/records?status=CONFIRMED&year=2026&month=11");
-    expect(getStatusCellHref("canceled_month", period)).toBe("/records?status=CANCELED&year=2026&month=11");
   });
 });

@@ -1,5 +1,4 @@
 import {
-  Ban,
   CircleAlert,
   CircleCheck,
   CircleX,
@@ -17,7 +16,6 @@ describe("recordStatusMeta", () => {
       "NEEDS_REVIEW",
       "ERROR",
       "CONFIRMED",
-      "CANCELED",
     ]);
     expect(Object.keys(recordStatusMeta)).toEqual(recordStatuses);
   });
@@ -28,7 +26,6 @@ describe("recordStatusMeta", () => {
     ["NEEDS_REVIEW", "Por revisar", CircleAlert, "bg-status-needs-review-bg text-status-needs-review"],
     ["ERROR", "Error", CircleX, "bg-status-error-bg text-status-error"],
     ["CONFIRMED", "Confirmado", CircleCheck, "bg-status-confirmed-bg text-status-confirmed"],
-    ["CANCELED", "Cancelado", Ban, "bg-status-canceled-bg text-status-canceled"],
   ] as const)("maps %s to its label, icon, and complete token classes", (status, label, icon, className) => {
     expect(recordStatusMeta[status]).toMatchObject({ label, icon, className });
   });

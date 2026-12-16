@@ -126,13 +126,6 @@ export function ImageReadingStatus({ recordId }: { recordId: number }) {
         </>
       )}
 
-      {view.step === "canceled" && (
-        <div className="space-y-3" role="alert">
-          <p className="rounded-md bg-status-canceled-bg px-4 py-3 text-sm text-status-canceled">El registro fue cancelado.</p>
-          <Link className={buttonVariants({ variant: "outline" })} href="/records">Ver en registros</Link>
-        </div>
-      )}
-
       {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
 
       {isDeleteOpen && (

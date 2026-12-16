@@ -82,8 +82,8 @@ describe("getReportMonthName", () => {
 });
 
 describe("getHeroNote", () => {
-  it("returns a note for each of the six statuses", () => {
-    expect(recordStatuses).toHaveLength(6);
+  it("returns a note for each of the five statuses", () => {
+    expect(recordStatuses).toHaveLength(5);
 
     for (const status of recordStatuses) {
       expect(getHeroNote(status).length).toBeGreaterThan(0);
@@ -116,11 +116,10 @@ describe("getRecordBanner", () => {
     expect(getRecordBanner({ status: "NEEDS_REVIEW", source: "MANUAL" }, false)).toEqual(expected);
   });
 
-  it("covers processing, error, canceled and confirmed", () => {
+  it("covers processing, error and confirmed", () => {
     expect(getRecordBanner({ status: "PENDING", source: "IMAGE" }, true)?.title).toBe("El registro se está procesando.");
     expect(getRecordBanner({ status: "PROCESSING", source: "IMAGE" }, false)?.tone).toBe("info");
     expect(getRecordBanner({ status: "ERROR", source: "IMAGE" }, true)?.tone).toBe("error");
-    expect(getRecordBanner({ status: "CANCELED", source: "IMAGE" }, true)?.tone).toBe("cancel");
     expect(getRecordBanner({ status: "CONFIRMED", source: "IMAGE" }, true)).toBeNull();
   });
 });
@@ -189,7 +188,6 @@ describe("getHistoryDotClass (SPEC 31)", () => {
     expect(getHistoryDotClass("record_created", "PENDING")).toBe("bg-status-pending");
     expect(getHistoryDotClass("record_confirmed", "CONFIRMED")).toBe("bg-status-confirmed");
     expect(getHistoryDotClass("record_reopened", "NEEDS_REVIEW")).toBe("bg-status-needs-review");
-    expect(getHistoryDotClass("record_canceled", "CANCELED")).toBe("bg-status-canceled");
   });
 
   it("colors delivery events", () => {

@@ -8,7 +8,6 @@ const actionLabels: Record<RecordHistoryAction, string> = {
   record_corrected: "Registro corregido",
   record_reopened: "Registro reabierto",
   record_confirmed: "Registro confirmado",
-  record_canceled: "Registro cancelado",
   delivery_created: "Entrega preparada",
   delivery_updated: "Entrega actualizada",
   document_generated: "Documento Word generado",

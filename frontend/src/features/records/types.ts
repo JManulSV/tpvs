@@ -163,7 +163,6 @@ export type RecordHistoryAction =
   | "record_corrected"
   | "record_reopened"
   | "record_confirmed"
-  | "record_canceled"
   | "delivery_created"
   | "delivery_updated"
   | "document_generated";
