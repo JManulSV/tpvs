@@ -24,6 +24,10 @@ The variable is needed because the backend container exports `DB_DATABASE=tpvs`,
 
 A new PostgreSQL volume gets `tpvs_test` from the init script on its first start. The guard was added after unscoped runs emptied the shared `tpvs` database on 2026-10-29 and 2026-11-09.
 
+### Synchronous Queue (SPEC 38)
+
+The backend container also exports `QUEUE_CONNECTION=database`, and Laravel reads that server variable before the `phpunit.xml` `<env>` entry. Until SPEC 38 the suite therefore queued jobs in the `jobs` table of `tpvs_test` instead of running them. `phpunit.xml` now forces the synchronous queue with `<server name="QUEUE_CONNECTION" value="sync" force="true"/>`. A test that needs the `database` queue sets `config(['queue.default' => 'database'])` itself, as `RecordFromImageTest` and `AiJobDispatcherTest` do.
+
 ## Test Types
 
 ### Unit Tests
@@ -60,3 +64,8 @@ The Records feature tests cover authenticated reads and Editor-only mutations, s
 SPEC 08 tests use HTTP fakes rather than requiring Ollama. They cover provider payload/schema, raw response preservation, sanitized provider failures, extraction contract and normalization, the 4/5 numeric threshold, Company resolution, financial proposals, upload/retry authorization, durable job outcomes, safe resource serialization, idempotency, and confirmation blocking. Tests that exercise migrations, model persistence, queues, or transactions require PostgreSQL; unit-only success does not replace the full backend feature suite.
 
 SPEC 09 tests cover Editor-only correction and confirmation; `MANUAL` and `IMAGE` review states; preservation of Image/AI evidence; required reasons and generic/status History; source-appropriate confirmation reasons; rejection for other states; and transactional rollback. Its cancellation was replaced by physical deletion in SPEC 37, which has its own tests (`DeleteRecordTest`, `PurgeErrorRecordsTest`, and the migration test that removes old canceled records). They use HTTP fakes for AI and do not require a live Ollama host.
+
+SPEC 38 adds two cross-module tests:
+
+- `EndToEndJourneyTest` runs the whole journey through the HTTP API as an `EDITOR`: company, image upload, AI extraction, review, confirmation, delivery with a transfer/cash split, Word, report, Excel, and reopening. Ollama is faked with `Http::fake`, and `Http::preventStrayRequests()` fails the test on any other outgoing request. The queue is synchronous, so `ProcessImageJob` runs inside the upload request. The test checks that the record is absent from `GET /api/reports` and the Excel before confirmation and after reopening, that the report and the Excel repeat the record's own totals, that the Word prints the amounts the API returned, and the order of the history events.
+- `ViewerAuthorizationMatrixTest` sends a valid request as `VIEWER` to each of the 12 mutating API routes and expects `403` with every row of the written tables and every file of the `record_images` disk unchanged. `test_every_mutating_api_route_is_in_the_matrix` compares the matrix with the registered `POST`, `PUT`, `PATCH`, and `DELETE` routes under `api/`, except `api/auth/login` and `api/auth/logout`. A new mutating route fails it until the route is added to the matrix.

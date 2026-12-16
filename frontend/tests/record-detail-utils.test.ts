@@ -223,3 +223,17 @@ describe("record history labels (SPEC 27)", () => {
     expect(historyValue("company", "CONFIRMED")).toBe("CONFIRMED");
   });
 });
+
+describe("delivery split history labels (SPEC 38)", () => {
+  it("labels the requested cash and the cash commission", () => {
+    expect(historyFieldLabel("requested_cash_amount")).toBe("Efectivo solicitado");
+    expect(historyFieldLabel("cash_commission_percentage")).toBe("Comisión por efectivo");
+  });
+
+  it("formats the requested cash as money and the cash commission as a percentage", () => {
+    expect(historyValue("requested_cash_amount", "20000.00")).toBe("$20,000.00");
+    expect(historyValue("cash_commission_percentage", "2.00")).toBe("2.00%");
+    expect(historyValue("requested_cash_amount", null)).toBe("—");
+    expect(historyValue("cash_commission_percentage", null)).toBe("—");
+  });
+});

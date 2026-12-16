@@ -23,9 +23,10 @@ import { RecordPeriodCard } from "./record-period-card";
 import { RecordProcessingCard } from "./record-processing-card";
 
 export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; recordId: number }) {
-  const recordQuery = useRecord(recordId);
   const confirmRecord = useConfirmRecord();
   const deleteRecord = useDeleteRecord();
+  // Stop observing a deleted record before its cache is dropped, so it is not fetched again (404).
+  const recordQuery = useRecord(recordId, { enabled: !deleteRecord.isSuccess });
   const retryAiProcessing = useRetryAiProcessing();
   const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
@@ -48,6 +49,7 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
     setIsConfirmOpen(false);
     setIsDeleteOpen(false);
     setIsDeleted(false);
+    deleteRecord.reset();
     setConfirmError(null);
     setDeleteError(null);
     setRetryError(null);
@@ -55,7 +57,8 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
     setReopenNotice(false);
   });
 
-  if (recordQuery.isPending || isDeleted) {
+  // From the delete's success on: the history panel unmounts too and does not fetch the deleted record.
+  if (recordQuery.isPending || isDeleted || deleteRecord.isSuccess) {
     return <RecordDetailSkeleton />;
   }
 

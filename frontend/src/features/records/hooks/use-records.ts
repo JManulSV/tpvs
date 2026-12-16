@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { reportKeys } from "@/features/reports/hooks/use-reports";
 import { recordsService } from "../services/records.service";
 import type {
@@ -28,16 +28,24 @@ export function useRecords(params: RecordListParams = {}) {
   });
 }
 
-export function useRecord(id: number) {
-  return useQuery({
+/**
+ * Options of the record detail query. `enabled: false` stops a screen from observing a
+ * record it has just deleted, so dropping its cache does not fetch it again (SPEC 38).
+ */
+export function recordQueryOptions(id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return queryOptions({
     queryKey: recordKeys.detail(id),
     queryFn: () => recordsService.get(id),
-    enabled: Number.isInteger(id) && id > 0,
+    enabled: enabled && Number.isInteger(id) && id > 0,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       return status === "PENDING" || status === "PROCESSING" ? processingPollIntervalMs : false;
     },
   });
+}
+
+export function useRecord(id: number, options: { enabled?: boolean } = {}) {
+  return useQuery(recordQueryOptions(id, options));
 }
 
 export function useRecordHistory(id: number, params: RecordHistoryParams = {}) {
@@ -114,16 +122,22 @@ export function useDeleteRecord() {
   return useMutation({
     mutationFn: (id: number) => recordsService.delete(id),
     retry: false,
-    onSuccess: async (_result, id) => {
-      // The record is gone: drop its detail and history. Lists and the dashboard summary
-      // (nested under lists) and the reports, which may include a deleted CONFIRMED record, are stale.
-      queryClient.removeQueries({ queryKey: recordKeys.detail(id) });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: recordKeys.lists() }),
-        queryClient.invalidateQueries({ queryKey: reportKeys.all }),
-      ]);
-    },
+    onSuccess: (_result, id) => onRecordDeleted(queryClient, id),
   });
+}
+
+/**
+ * The record is gone: drop its detail and history. Lists and the dashboard summary
+ * (nested under lists) and the reports, which may include a deleted CONFIRMED record, are stale.
+ * The screen that deleted it must stop observing it first (`useRecord(id, { enabled: false })`),
+ * or the dropped query is fetched again and answers 404.
+ */
+export async function onRecordDeleted(queryClient: QueryClient, id: number): Promise<void> {
+  queryClient.removeQueries({ queryKey: recordKeys.detail(id) });
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: recordKeys.lists() }),
+    queryClient.invalidateQueries({ queryKey: reportKeys.all }),
+  ]);
 }
 
 export function useAttachRecordImage() {
