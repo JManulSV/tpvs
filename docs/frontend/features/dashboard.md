@@ -10,7 +10,7 @@ SPEC 18. Status: [`../../roadmap.md`](../../roadmap.md).
 
 Provide a role-aware operational starting point. The dashboard is a work center, not an analytics dashboard. Its approved content is in [`../../ui-ux.md`](../../ui-ux.md) and the implementation contract is [`../../../specs/18-role-aware-dashboard.md`](../../../specs/18-role-aware-dashboard.md).
 
-- `EDITOR`: hero with the number of records to review and a link to them, a six-cell status strip, and recent activity. The status strip covers records needing review, errors, pending, processing, and this month's confirmed and canceled counts.
+- `EDITOR`: hero with the number of records to review and a link to them, a four-card work-queue strip, and recent activity. The strip shows, in this order: pending, this month's confirmed, records to review, and processing. Records in `ERROR` have no card (SPEC 37); they stay in `/records` with the status filter until they are deleted or purged.
 - `VIEWER`: hero with this month's accumulated return and confirmed count, and recent activity. There is no status strip and no mutation action.
 - Both roles see the same recent activity: the five most recently updated records.
 
@@ -31,7 +31,7 @@ The shell (sidebar, topbar, bottom navigation, and the mobile «Nuevo registro»
 
 - Single request: `GET /api/dashboard`. Laravel returns the official counts, the month return, and the recent activity filtered by role. The browser does not sum records or compute official totals.
 - Period: the current month in `America/Mexico_City`, using the same rule as Reports. See [`../../backend/api-contract.md`](../../backend/api-contract.md#dashboard-contract--spec-18-implemented).
-- Query key: `[...recordKeys.lists(), "dashboard"]`. Create, update, confirm, cancel, retry, and image-upload mutations invalidate it through the existing record-list invalidation.
+- Query key: `[...recordKeys.lists(), "dashboard"]`. Create, update, confirm, delete, retry, and image-upload mutations invalidate it through the existing record-list invalidation.
 - Refresh: `refetchOnWindowFocus: true` applies only to this query. The global `QueryClient` default stays `false`. Because the global `staleTime` is 30 s, returning to the tab fetches only when the data is older than that.
 - Relative times («hace 12 min», «ayer») are computed in the client and use the business calendar day.
 
@@ -55,9 +55,9 @@ Failed requests and legitimately empty results are distinguishable: a failure ne
 
 ## Acceptance Criteria
 
-- `EDITOR` sees the hero, the six-cell status strip, and recent activity. `VIEWER` sees the hero and recent activity only.
+- `EDITOR` sees the hero, the four-card status strip, and recent activity. `VIEWER` sees the hero and recent activity only.
 - Counts and monetary values come from `GET /api/dashboard`. The month return equals `GET /api/reports` for the same period.
-- Each status cell links to `/records` with the matching filters. «Ir a revisión» links to `/records?status=NEEDS_REVIEW` and appears only when there are records to review.
+- Each card links to `/records` with the matching filters. «Ir a revisión» links to `/records?status=NEEDS_REVIEW` and appears only when there are records to review.
 - Failed requests show the error state with a retry action. Empty results show empty states, not errors.
 - Loading shows skeletons, never zero values.
 - The page has one `<h1>`, visible from `md` and screen-reader only below it.

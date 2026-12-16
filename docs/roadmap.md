@@ -16,7 +16,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | 8.7 | Private images | 05 | Complete |
 | 8.8 | AI spike (model chosen: `qwen2.5vl:3b`, see [`ai-spike/benchmark-v4.md`](ai-spike/benchmark-v4.md)) | 06 | Complete |
 | 8.9 | Asynchronous AI pipeline | 08 | Complete |
-| 8.10 | Review, confirmation, cancellation | 09 | Complete |
+| 8.10 | Review and confirmation (cancellation was replaced by physical deletion, SPEC 37) | 09 | Complete |
 | 8.11 | Record history | 10 | Complete |
 | 8.12 | Delivery preparation, cash adjustment, and transfer/cash split | 11, 14, 22, 28, 29 | Complete |
 | 8.13 | Word delivery document | 12, 14, 28, 29, 32, 34 | Complete |
@@ -26,6 +26,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | — | New image format: global commission percentage per record, bank per movement, prompt v6 | 27 | Complete |
 | — | Change history grouped by event (`history_events` + `history_changes`, one panel entry per action) | 31 | Complete |
 | — | Optional edit reason, compact save bar, and collapsed history | 36 | Complete |
+| — | Physical record deletion, `CANCELED` removed, daily purge of `ERROR` records older than 30 days, four dashboard cards | 37 | Complete |
 | 8.16 | End-to-end integration | — | Pending |
 | 8.17 | Release testing | — | Pending |
 | 8.18 | Office LAN deployment | — | Pending |
@@ -47,7 +48,7 @@ WhatsApp stays a manual source; no direct integration is added in the MVP.
 
 Normal flows: readable image, multiple movements, review and confirmation, valid delivery, Word, Excel.
 
-Failure and authorization flows: unreadable image, invalid AI JSON, unknown company, missing field, incorrect commission, incorrect return, mismatched cash, `VIEWER` attempting a mutation, canceled record excluded from reports, confirmed record edited and returned to review, delivery prepared with an older amount, missing image blocking Word.
+Failure and authorization flows: unreadable image, invalid AI JSON, unknown company, missing field, incorrect commission, incorrect return, mismatched cash, `VIEWER` attempting a mutation, deleted record removed from reports, confirmed record edited and returned to review, delivery prepared with an older amount, missing image blocking Word.
 
 Unresolved failures block release.
 

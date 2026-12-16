@@ -9,20 +9,24 @@ import type { RecordStatus } from "@/lib/status";
 export type DashboardGreeting = "Buenos días" | "Buenas tardes" | "Buenas noches";
 
 export type DashboardStatusCellId =
-  | "needs_review"
-  | "error"
   | "pending"
-  | "processing"
   | "confirmed_month"
-  | "canceled_month";
+  | "needs_review"
+  | "processing";
+
+/** Order of the work-queue cards on the dashboard. */
+export const dashboardStatusCellOrder: readonly DashboardStatusCellId[] = [
+  "pending",
+  "confirmed_month",
+  "needs_review",
+  "processing",
+];
 
 const cellStatus: Record<DashboardStatusCellId, RecordStatus> = {
   needs_review: "NEEDS_REVIEW",
-  error: "ERROR",
   pending: "PENDING",
   processing: "PROCESSING",
   confirmed_month: "CONFIRMED",
-  canceled_month: "CANCELED",
 };
 
 const monthNames = [
@@ -89,7 +93,7 @@ export function getStatusCellHref(
 ): string {
   const params = new URLSearchParams({ status: cellStatus[cell] });
 
-  if (cell === "confirmed_month" || cell === "canceled_month") {
+  if (cell === "confirmed_month") {
     params.set("year", String(period.year));
     params.set("month", String(period.month));
   }

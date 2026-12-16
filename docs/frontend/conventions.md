@@ -79,6 +79,6 @@ When extending the proxy: encode path segments and keep the query string; forwar
 - Clear user-scoped cache on logout or identity change. Cached values are display state, never authority for confirmation, totals, or permissions.
 - Filters, search, and pagination are read from the URL on every render (see `frontend/AGENTS.md`, `cacheComponents`).
 
-**Forms:** React Hook Form + Zod schemas colocated with the feature. Keep money decimal-safe; client totals are never authoritative. Map Laravel `422` errors to fields and keep a form-level message for the rest. Consequential transitions (confirm, cancel, prepare delivery) require an explicit user action, and the client never advances a record state on its own.
+**Forms:** React Hook Form + Zod schemas colocated with the feature. Keep money decimal-safe; client totals are never authoritative. Map Laravel `422` errors to fields and keep a form-level message for the rest. Consequential transitions (confirm, delete, prepare delivery) require an explicit user action, and the client never advances a record state on its own.
 
 **Every data-driven screen defines:** pending, empty (and filtered-empty), success, recoverable error with retry, validation/authorization failure, and mutation-pending with duplicate-submit prevention.

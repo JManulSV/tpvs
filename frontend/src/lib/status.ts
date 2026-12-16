@@ -1,5 +1,4 @@
 import {
-  Ban,
   CircleAlert,
   CircleCheck,
   CircleX,
@@ -14,7 +13,6 @@ export const recordStatuses = [
   "NEEDS_REVIEW",
   "ERROR",
   "CONFIRMED",
-  "CANCELED",
 ] as const;
 
 export type RecordStatus = (typeof recordStatuses)[number];
@@ -52,10 +50,5 @@ export const recordStatusMeta: Record<RecordStatus, RecordStatusMeta> = {
     label: "Confirmado",
     icon: CircleCheck,
     className: "bg-status-confirmed-bg text-status-confirmed",
-  },
-  CANCELED: {
-    label: "Cancelado",
-    icon: Ban,
-    className: "bg-status-canceled-bg text-status-canceled",
   },
 };

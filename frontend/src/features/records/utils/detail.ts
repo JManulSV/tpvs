@@ -5,7 +5,7 @@ import type { RecordStatus } from "@/lib/status";
 import type { RecordListItem } from "../types";
 
 export type RecordBanner = {
-  tone: "info" | "review" | "cancel" | "error";
+  tone: "info" | "review" | "error";
   title: string;
   text: string | null;
 };
@@ -21,7 +21,6 @@ export type DeliveryCardState = {
 const heroNotes: Record<RecordStatus, string> = {
   CONFIRMED: "Registro confirmado. Se incluye en los totales y reportes oficiales.",
   NEEDS_REVIEW: "Pendiente de revisión. Todavía no cuenta en los totales.",
-  CANCELED: "Registro cancelado. No se incluye en los reportes.",
   PENDING: "Se mostrará cuando termine el procesamiento.",
   PROCESSING: "Se mostrará cuando termine el procesamiento.",
   ERROR: "El procesamiento falló y no hay importes.",
@@ -83,13 +82,7 @@ export function getRecordBanner(
       return {
         tone: "error",
         title: "El procesamiento falló.",
-        text: "Un Editor puede reintentar el procesamiento o cancelar el registro.",
-      };
-    case "CANCELED":
-      return {
-        tone: "cancel",
-        title: "Registro cancelado.",
-        text: "No afecta los totales ni los reportes. La imagen ya no está disponible, pero los datos se conservan.",
+        text: "Un Editor puede reintentar el procesamiento o eliminar el registro.",
       };
     case "CONFIRMED":
       return null;
@@ -143,7 +136,6 @@ export function getHistoryDotClass(action: string, newStatus: string | null): st
 
   if (newStatus === "CONFIRMED") return "bg-status-confirmed";
   if (newStatus === "NEEDS_REVIEW") return "bg-status-needs-review";
-  if (newStatus === "CANCELED") return "bg-status-canceled";
 
   return "bg-accent-foreground";
 }

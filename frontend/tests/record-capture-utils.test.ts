@@ -60,7 +60,6 @@ describe("getAiReadingView", () => {
     expect(getAiReadingView("PROCESSING", 0).step).toBe("reading");
     expect(getAiReadingView("NEEDS_REVIEW", 0).step).toBe("ready");
     expect(getAiReadingView("ERROR", 0).step).toBe("error");
-    expect(getAiReadingView("CANCELED", 0).step).toBe("canceled");
     expect(getAiReadingView("CONFIRMED", 0).step).toBe("error");
   });
 

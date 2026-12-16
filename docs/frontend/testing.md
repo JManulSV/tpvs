@@ -101,21 +101,21 @@ Sign in through the browser and verify:
 7. Confirm the form reports invalid/reversed dates and financial errors without a partial record save. Confirm valid custom business date ranges and week numbers are not rejected by ISO weekday rules.
 8. Check the browser console for JavaScript exceptions during the accepted role flows.
 
-### Record review, confirmation, and cancellation (SPEC 09)
+### Record review and confirmation (SPEC 09) and deletion (SPEC 37)
 
 The configured AI provider must be reachable for a live extraction; if it is not available, use a controlled IMAGE Record already in `NEEDS_REVIEW` and record that limitation in the evidence.
 
 Sign in through the browser and verify:
 
 1. As `EDITOR`, open `/records/new`, choose image upload, and submit a valid JPEG/PNG/WebP no larger than 10 MiB. Verify the request returns `202`, the UI redirects to the new Record, and `PENDING`/`PROCESSING` states are shown while polling.
-2. Confirm polling stops when the Record reaches `NEEDS_REVIEW`, `ERROR`, `CONFIRMED`, or `CANCELED`.
+2. Confirm polling stops when the Record reaches `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED`.
 3. For `NEEDS_REVIEW`, verify the screen shows the authorized image, the current status, safe AI issues, and persisted business data. Confirm no private path, storage key, provider host, raw AI response, or numeric confidence value is exposed.
 4. As `EDITOR`, correct the aggregate (company, period, movements, and reason). Verify the request succeeds, the Record remains `NEEDS_REVIEW`, `source` is unchanged, and the image/AI evidence is unchanged.
 5. Confirm the corrected Record. Verify Laravel revalidates, the state becomes `CONFIRMED`, and the UI no longer offers review actions. Verify History records the source-appropriate confirmation reason.
-6. As `EDITOR`, open or create an `ERROR` Record. Verify the safe diagnostic, retry action, and cancellation action are available. Use retry once and verify it performs a single manual attempt; then cancel with a reason and verify the state becomes `CANCELED`.
-7. Verify a canceled Record remains readable, its image is no longer accessible, and its image/AI evidence was not deleted.
-8. Verify a `NEEDS_REVIEW` Record can also be canceled with a reason, while `CONFIRMED`, `PENDING`, and `PROCESSING` Records reject cancellation.
-9. As `VIEWER`, open a reviewable Record and verify the image, status, data, and safe AI issues are readable while all mutation actions are absent. Send a CSRF-valid direct correction/confirmation/cancellation request and confirm Laravel returns `403`.
+6. As `EDITOR`, open or create an `ERROR` Record. Verify the safe diagnostic, retry action, and «Eliminar registro» action are available. Use retry once and verify it performs a single manual attempt.
+7. Delete the `ERROR` Record from its detail page: the confirmation dialog describes what is removed, the app goes to `/records`, the Record is no longer listed, and its image URL returns `404`.
+8. Delete a `NEEDS_REVIEW` Record and a `CONFIRMED` Record with a delivery. Verify both disappear and the delivery is gone. Verify `PENDING` and `PROCESSING` Records do not offer the delete action.
+9. As `VIEWER`, open a reviewable Record and verify the image, status, data, and safe AI issues are readable while all mutation actions are absent. Send a CSRF-valid direct correction/confirmation/deletion request and confirm Laravel returns `403`.
 10. Force a stale-state action where practical and verify the UI handles the resulting `409` by refreshing the Record and showing the backend message. Check the browser console for unexpected JavaScript exceptions; expected `401`/`403`/`409` HTTP responses may appear as failed requests.
 
 ### Record change history (SPEC 10)
@@ -128,10 +128,10 @@ Sign in through the browser and verify:
 4. Confirm the record and verify a «Registro confirmado» event with the `status` change `NEEDS_REVIEW -> CONFIRMED`, the source-appropriate reason, and the user.
 5. As `EDITOR`, choose `Editar registro` on the `CONFIRMED` record, change a field, and save with a reason. Verify the record becomes `NEEDS_REVIEW`, one «Registro reabierto» event appears with `status CONFIRMED -> NEEDS_REVIEW` first and then the field diff, and `source`, Image, and AIProcessing are unchanged. Confirm again and verify a new confirmation event.
 6. Attempt to save a `CONFIRMED` record without changes. Verify `422 RECORD_UPDATE_NO_CHANGES`, the backend message is shown, the record stays `CONFIRMED`, and no history event is added.
-7. Cancel a `NEEDS_REVIEW` or `ERROR` record with a reason and verify the `status` event records the previous state, `CANCELED`, user, and reason.
+7. Delete a `NEEDS_REVIEW` or `ERROR` record and verify it, and its history, is gone; the server log has one `record.deleted` line with the user, the record id, and the previous state (SPEC 37).
 8. Verify the `Historial de cambios` panel shows date, user, translated field labels (`Movimiento N · Campo`, `Registro creado`, Spanish states), previous/new values, and reason; paginate when there are more than 50 rows; and show loading, error, and empty states.
 9. As `VIEWER`, open the same record and confirm the history is readable while all mutation actions, including `Editar registro`, are absent. Send a CSRF-valid direct `PUT` and confirm Laravel returns `403`.
-10. Confirm the history refreshes after correction, reopening, confirmation, and cancellation, and check the browser console for unexpected JavaScript exceptions.
+10. Confirm the history refreshes after correction, reopening, and confirmation, and check the browser console for unexpected JavaScript exceptions.
 
 ### Delivery preparation (SPEC 11)
 
@@ -171,7 +171,7 @@ Sign in through the browser and verify:
 
 ### Reports and Excel (SPEC 13)
 
-Prepare QA data with unique names: two companies with confirmed Records across several weeks (one week that ends in the next month), a Record in `NEEDS_REVIEW` and one `CANCELED` that must not count, a confirmed Record of another year, and Deliveries with cash denominations (one stale).
+Prepare QA data with unique names: two companies with confirmed Records across several weeks (one week that ends in the next month), a Record in `NEEDS_REVIEW` and one in `ERROR` that must not count, a confirmed Record of another year, and Deliveries with cash denominations (one stale).
 
 Sign in through the browser and verify:
 

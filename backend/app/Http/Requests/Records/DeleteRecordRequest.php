@@ -5,18 +5,11 @@ namespace App\Http\Requests\Records;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-class CancelRecordRequest extends FormRequest
+class DeleteRecordRequest extends FormRequest
 {
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('reason'))) {
-            $this->merge(['reason' => trim($this->input('reason'))]);
-        }
-    }
-
     public function authorize(): bool
     {
-        return $this->user()?->can('cancel', $this->route('record')) ?? false;
+        return $this->user()?->can('delete', $this->route('record')) ?? false;
     }
 
     /**
@@ -25,9 +18,9 @@ class CancelRecordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reason' => ['required', 'string', 'max:2000'],
             'source' => ['prohibited'],
             'status' => ['prohibited'],
+            'reason' => ['prohibited'],
         ];
     }
 }

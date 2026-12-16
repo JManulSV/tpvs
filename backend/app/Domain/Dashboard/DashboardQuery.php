@@ -10,10 +10,10 @@ use Illuminate\Database\Eloquent\Collection;
 class DashboardQuery
 {
     /**
-     * Work-queue states are counted without a period; confirmed and canceled
-     * records are counted for the given month with the same rule as reports.
+     * Work-queue states are counted without a period; confirmed records are counted
+     * for the given month with the same rule as reports.
      *
-     * @return array{needs_review: int, error: int, pending: int, processing: int, confirmed_month: int, canceled_month: int}
+     * @return array{needs_review: int, pending: int, processing: int, confirmed_month: int}
      */
     public function statusCounts(int $year, int $month): array
     {
@@ -21,7 +21,6 @@ class DashboardQuery
             ->toBase()
             ->whereIn('status', [
                 RecordStatus::NEEDS_REVIEW->value,
-                RecordStatus::ERROR->value,
                 RecordStatus::PENDING->value,
                 RecordStatus::PROCESSING->value,
             ])
@@ -31,18 +30,16 @@ class DashboardQuery
 
         $monthly = $this->inMonth(Record::query(), $year, $month)
             ->toBase()
-            ->whereIn('status', [RecordStatus::CONFIRMED->value, RecordStatus::CANCELED->value])
+            ->where('status', RecordStatus::CONFIRMED->value)
             ->groupBy('status')
             ->selectRaw('status, count(*) as total')
             ->pluck('total', 'status');
 
         return [
             'needs_review' => (int) ($byStatus[RecordStatus::NEEDS_REVIEW->value] ?? 0),
-            'error' => (int) ($byStatus[RecordStatus::ERROR->value] ?? 0),
             'pending' => (int) ($byStatus[RecordStatus::PENDING->value] ?? 0),
             'processing' => (int) ($byStatus[RecordStatus::PROCESSING->value] ?? 0),
             'confirmed_month' => (int) ($monthly[RecordStatus::CONFIRMED->value] ?? 0),
-            'canceled_month' => (int) ($monthly[RecordStatus::CANCELED->value] ?? 0),
         ];
     }
 

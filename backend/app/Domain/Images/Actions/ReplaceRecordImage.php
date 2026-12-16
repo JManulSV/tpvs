@@ -4,7 +4,6 @@ namespace App\Domain\Images\Actions;
 
 use App\Domain\Images\Exceptions\RecordImageBlocked;
 use App\Domain\Images\RecordImageStorage;
-use App\Enums\RecordStatus;
 use App\Models\Image;
 use App\Models\Record;
 use Illuminate\Http\UploadedFile;
@@ -25,11 +24,6 @@ class ReplaceRecordImage
      */
     public function handle(Record $record, UploadedFile $file): array
     {
-        // Checked before storing so a canceled Record never receives a file; re-checked under the lock.
-        if ($record->status === RecordStatus::CANCELED) {
-            throw RecordImageBlocked::uploadForCanceledRecord();
-        }
-
         $stored = $this->imageStorage->store($file);
         $previousPath = null;
         $replaced = false;
@@ -37,10 +31,6 @@ class ReplaceRecordImage
         try {
             $image = DB::transaction(function () use ($record, $stored, &$previousPath, &$replaced): Image {
                 $lockedRecord = Record::findLockedOrFail($record->getKey());
-
-                if ($lockedRecord->status === RecordStatus::CANCELED) {
-                    throw RecordImageBlocked::uploadForCanceledRecord();
-                }
 
                 $image = $lockedRecord->image()->lockForUpdate()->first();
                 if ($image !== null && $image->aiProcessing()->exists()) {

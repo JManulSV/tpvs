@@ -86,7 +86,6 @@ class PrepareDeliveryTest extends TestCase
             RecordStatus::PROCESSING,
             RecordStatus::NEEDS_REVIEW,
             RecordStatus::ERROR,
-            RecordStatus::CANCELED,
         ] as $status) {
             $record = $this->createRecordWithReturn('9800.00', $status);
 

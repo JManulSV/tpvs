@@ -160,7 +160,7 @@ Successful creation returns `201` with `{ "data": { "id": 1, "name": "Acme", "cr
   "data": {
     "company": { "id": 1, "name": "Acme" },
     "records_total": 5,
-    "records_by_status": { "CONFIRMED": 3, "NEEDS_REVIEW": 1, "CANCELED": 1 },
+    "records_by_status": { "CONFIRMED": 3, "NEEDS_REVIEW": 1, "ERROR": 1 },
     "deliveries_count": 2,
     "images_count": 4,
     "history_events_count": 17
@@ -181,7 +181,7 @@ Successful creation returns `201` with `{ "data": { "id": 1, "name": "Acme", "cr
 
 ## Records (SPEC 04, 07, 09, 10, 31)
 
-Manual records (SPEC 04, 07); review, correction, confirmation, and cancellation (SPEC 09); change history and audited reopening of confirmed records (SPEC 10), grouped by event since SPEC 31.
+Manual records (SPEC 04, 07); review, correction, confirmation, and physical deletion (SPEC 09, SPEC 37); change history and audited reopening of confirmed records (SPEC 10), grouped by event since SPEC 31.
 
 | Method | Path | Purpose | Authentication / authorization |
 | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ Manual records (SPEC 04, 07); review, correction, confirmation, and cancellation
 | `GET` | `/api/records/{id}` | Retrieve a record and ordered details. | Authenticated `EDITOR` or `VIEWER` |
 | `PUT` | `/api/records/{id}` | Replace all editable record fields and details atomically; reopen a `CONFIRMED` record. | Authenticated `EDITOR` only; `MANUAL` or `IMAGE` + `NEEDS_REVIEW` or `CONFIRMED` |
 | `POST` | `/api/records/{id}/confirm` | Validate and confirm a review-required record. | Authenticated `EDITOR` only; `NEEDS_REVIEW` |
-| `POST` | `/api/records/{id}/cancel` | Cancel a review-required or failed record with a reason. | Authenticated `EDITOR` only; `NEEDS_REVIEW` or `ERROR` |
+| `DELETE` | `/api/records/{id}` | Physically delete a record with its image, AI processings, delivery and history. Responds `204`. | Authenticated `EDITOR` only; `NEEDS_REVIEW`, `ERROR` or `CONFIRMED` (SPEC 37) |
 | `GET` | `/api/records/{id}/history` | List the record's history events with their changes, newest first, paginated by event. | Authenticated `EDITOR` or `VIEWER` |
 
 All endpoints use the authenticated Sanctum session. Laravel remains authoritative for authorization, business validation, calculated amounts, and state transitions. Frontend visibility does not grant permission.
@@ -235,7 +235,7 @@ For replacement, the top-level `reason` is optional: omit it, send `null`, or se
 
 The following fields return `422` (`prohibited`): `branch`, `commission`, and `return_amount` at the root, and `details.*.branch`, `details.*.commission_percentage`, `details.*.commission`, and `details.*.return_amount`. There is no fixed commission and no legacy payload support.
 
-`PUT` accepts `MANUAL` or `IMAGE` records in `NEEDS_REVIEW` or `CONFIRMED`. The request always replaces the complete aggregate. For a `CONFIRMED` record with differences, the transaction updates the aggregate, writes one `record_reopened` event with the supplied reason (a `status` `CONFIRMED -> NEEDS_REVIEW` change, then one change per modified field), and returns the record in `NEEDS_REVIEW`. A `NEEDS_REVIEW` replacement writes one `record_reviewed` or `record_corrected` event, with no changes when nothing differs. Confirmation remains a separate human action. A `CONFIRMED` replacement with no differences returns `422` with `code=RECORD_UPDATE_NO_CHANGES` and `details.reason=NO_CHANGES`, without writing history or changing state. `PENDING`, `PROCESSING`, `ERROR`, and `CANCELED` records return `409 RECORD_UPDATE_BLOCKED` with `details.reason=INVALID_STATE`.
+`PUT` accepts `MANUAL` or `IMAGE` records in `NEEDS_REVIEW` or `CONFIRMED`. The request always replaces the complete aggregate. For a `CONFIRMED` record with differences, the transaction updates the aggregate, writes one `record_reopened` event with the supplied reason (a `status` `CONFIRMED -> NEEDS_REVIEW` change, then one change per modified field), and returns the record in `NEEDS_REVIEW`. A `NEEDS_REVIEW` replacement writes one `record_reviewed` or `record_corrected` event, with no changes when nothing differs. Confirmation remains a separate human action. A `CONFIRMED` replacement with no differences returns `422` with `code=RECORD_UPDATE_NO_CHANGES` and `details.reason=NO_CHANGES`, without writing history or changing state. `PENDING`, `PROCESSING`, and `ERROR` records return `409 RECORD_UPDATE_BLOCKED` with `details.reason=INVALID_STATE`.
 
 Laravel calculates the Record's `commission` once over the total income (`SUM(income) × commission_percentage / 100`, decimal arithmetic, `ROUND_HALF_UP` to two decimals) and `return_amount = SUM(income) - commission`, and stores both on the Record in the same transaction as the movements. For the example above, the commission is `15388.18` and the return is `221353.12`. A percentage of `0` or `100` is permitted.
 
@@ -253,23 +253,31 @@ The list resource uses the same record fields and may omit detail fields not nee
 
 `POST /api/records/{id}/confirm` accepts an empty JSON object for records that require separate human review, including IMAGE/AI records. Laravel accepts only a record in `NEEDS_REVIEW`, revalidates its business data, and transactionally updates status to `CONFIRMED` with one `record_confirmed` event (a `status` change from `NEEDS_REVIEW` to `CONFIRMED`) and the authenticated user. The fixed reason is `Registro manual confirmado` for MANUAL records and `Registro de imagen confirmado` for IMAGE records. For every record, revalidation requires `commission_percentage` and checks that the stored `commission` and `return_amount` equal a fresh calculation. For IMAGE records, confirmation additionally requires an active Image, a company, a complete business period, the percentage with its calculated commission and return, and complete movement data (`affiliation`, `bank`, `income`). An IMAGE record without a percentage returns `409 RECORD_CONFIRMATION_BLOCKED` with `details.reason=BUSINESS_VALIDATION_FAILED`. AI issues are review signals and do not block confirmation once the persisted aggregate passes backend validation. Manual creation is different: Laravel validates and confirms it atomically when created, because the Editor enters and reviews the data together. Clients cannot choose the status or supply a confirmation reason.
 
-### Cancel a Review-Required or Failed Record
+### Delete a Record
 
-`POST /api/records/{id}/cancel` accepts:
+`DELETE /api/records/{id}` takes no body. A body with any field returns `422`, like the other routes without a payload.
 
-```json
-{ "reason": "La imagen no es legible y no se puede reutilizar" }
-```
+Laravel accepts only a record in `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED` (SPEC 37). It locks the record, rechecks its state inside the transaction, and then deletes, in this order: the record's `history_events` (their foreign keys restrict deletion), then the `records` row. The movements, Image, AI processings, Delivery and cash denominations fall through their cascading foreign keys, and so do their history changes. After the commit the Image file is removed from the private `record_images` disk; if the transaction fails, no file is removed. The response is `204` with no body.
 
-Laravel accepts only a `NEEDS_REVIEW` or `ERROR` record. `reason` is required, trimmed, and limited to 2000 characters. The request must not accept client-controlled `status` or `source`. Laravel locks the Record, rechecks its state, changes it to `CANCELED`, and creates one `record_canceled` event with the authenticated user, the supplied reason, and a `status` change from the previous state (`NEEDS_REVIEW` or `ERROR`) to `CANCELED`, all in one transaction. Cancellation preserves the Record's Image, private file, and `AIProcessing` evidence; it does not delete them. After cancellation, `GET /api/records/{record}/image` returns `409` as described in the Record Images contract. Clients cannot cancel `CONFIRMED`, `PENDING`, `PROCESSING`, or already `CANCELED` records.
+A record in `PENDING` or `PROCESSING` returns `409` with `code=RECORD_DELETION_BLOCKED` and `details.reason=INVALID_STATE`. Nothing is deleted: its AI job is still in flight.
+
+Each deletion writes one server log line `record.deleted` with the user id, record id, company id, previous status, and the counts removed. It contains no supplier data. The deletion creates no history event, because the history goes with the record.
+
+Errors: `401` unauthenticated; `403` for `VIEWER`; `404` missing record; `409` blocked state.
+
+`POST /api/records/{id}/cancel` no longer exists (SPEC 37) and returns `404`. The `CANCELED` status is removed everywhere; a migration deleted the existing canceled records before that.
+
+### Daily Purge of ERROR Records
+
+`php artisan records:purge-errors` runs every day at 02:00 in the business time zone through the `tpvs-scheduler` service (`schedule:work`). It deletes `ERROR` records whose `updated_at` is more than 30 days old, in blocks of 100. Each record is locked and rechecked (`ERROR` and age) and then deleted through the same `DeleteRecord` action. A failure on one record is logged and the run continues. The command exits with `0` even when there is nothing to purge, and it writes one summary line to the log.
 
 ### Record Errors
 
 - Unauthenticated requests return `401`; a `VIEWER` mutation returns `403`; missing resources return `404`.
 - Shape, relationship, invalid-date, inverted date-range, and financial input errors return Laravel's standard `422` validation structure, with errors keyed to the relevant field or detail index where possible.
-- A disallowed state transition returns `409` with a stable business code. Use `RECORD_UPDATE_BLOCKED` for replacement, `RECORD_CONFIRMATION_BLOCKED` for confirmation, and `RECORD_CANCELLATION_BLOCKED` for cancellation, with a stable reason in `details` such as `INVALID_STATE` or `BUSINESS_VALIDATION_FAILED`.
+- A disallowed state transition returns `409` with a stable business code. Use `RECORD_UPDATE_BLOCKED` for replacement, `RECORD_CONFIRMATION_BLOCKED` for confirmation, and `RECORD_DELETION_BLOCKED` for deletion, with a stable reason in `details` such as `INVALID_STATE` or `BUSINESS_VALIDATION_FAILED`.
 - Replacing a `CONFIRMED` record without changes returns `422` with `code=RECORD_UPDATE_NO_CHANGES` and `details.reason=NO_CHANGES`.
-- All multi-row create, replace, reopen, confirmation, and cancellation operations roll back completely if persistence or history creation fails.
+- All multi-row create, replace, reopen, confirmation, and deletion operations roll back completely if persistence or history creation fails.
 
 ### Record History
 
@@ -286,7 +294,7 @@ Events are ordered by `created_at` descending and `id` descending and use Larave
 - `user` with `id`, `name`, and `email`;
 - `changes`, a list of `{ field_name, previous_value, new_value }` in stored order. The `status` change, when present, comes first. The list is empty for `document_generated` and for a replacement without differences. Change ids are not exposed.
 
-`action` is one of `record_created`, `record_reviewed`, `record_corrected`, `record_reopened`, `record_confirmed`, `record_canceled`, `delivery_created`, `delivery_updated`, or `document_generated`. Laravel decides it; see [`../data-model.md`](../data-model.md) section 10. Users and changes are eager loaded, so the number of queries does not grow with the number of events or changes.
+`action` is one of `record_created`, `record_reviewed`, `record_corrected`, `record_reopened`, `record_confirmed`, `delivery_created`, `delivery_updated`, or `document_generated`. Laravel decides it; see [`../data-model.md`](../data-model.md) section 10. Users and changes are eager loaded, so the number of queries does not grow with the number of events or changes.
 
 ```json
 {
@@ -573,11 +581,9 @@ Values in this example are illustrative.
     "period": { "year": 2026, "month": 11, "timezone": "America/Mexico_City" },
     "status_counts": {
       "needs_review": 4,
-      "error": 1,
       "pending": 3,
       "processing": 2,
-      "confirmed_month": 128,
-      "canceled_month": 5
+      "confirmed_month": 128
     },
     "month_summary": { "confirmed_count": 128, "return_total": "147000.00" },
     "recent_activity": [
@@ -595,8 +601,8 @@ Values in this example are illustrative.
 ```
 
 - `status_counts` is present only for `EDITOR`. `VIEWER` receives `period`, `month_summary`, and `recent_activity` only.
-- `needs_review`, `error`, `pending`, and `processing` count all records in that status, without a period filter.
-- `confirmed_month` and `canceled_month` count records of the current period with the same rule as `GET /api/reports`: `records.year` equals the business year and the month of `week_end_date` equals the business month. Records with a null `week_end_date` are not counted in any month.
+- `needs_review`, `pending`, and `processing` count all records in that status, without a period filter. `ERROR` records have no card: they remain visible in `GET /api/records` with a status filter, and the purge removes them after 30 days.
+- `confirmed_month` counts records of the current period with the same rule as `GET /api/reports`: `records.year` equals the business year and the month of `week_end_date` equals the business month. Records with a null `week_end_date` are not counted in any month.
 - `month_summary.confirmed_count` equals `confirmed_month`. `month_summary.return_total` is the sum of `records.return_amount` for `CONFIRMED` records of the period, with no join to `record_details`, as a decimal string with 2 decimals (`"0.00"` when there is no data). It equals `totals.return_total` of `GET /api/reports` for the same year and month.
 - `recent_activity` has at most 5 records of any status, ordered by `updated_at` descending and then `id` descending. `company`, `year`, and `week` may be `null` for IMAGE records that are still provisional. `updated_at` is ISO 8601.
 - The response does not include history events, amounts other than the month return, or record details.
@@ -616,7 +622,7 @@ The endpoints below implement private Record image handling. Uploading an image 
 
 `POST /api/records/{record}/image` accepts `multipart/form-data` with one required `image` file. Accepted detected formats are JPEG, PNG, and WebP; the file must be non-empty and no larger than 10 MiB (10,485,760 bytes). Validate content-derived MIME in addition to client filename and `Content-Type`. The generated storage key uses a server-generated UUID and extension derived from detected MIME. The sanitized original filename is metadata only and never determines a storage path.
 
-The route stores the file on a dedicated private local disk, not the public disk or a disk selected by `FILESYSTEM_DISK`. It accepts any existing Record except one in `CANCELED`. The endpoint does not accept client-controlled `record_id`, `file_path`, `mime_type`, or `file_size` fields. Laravel derives association and metadata from the route model, detected file, and stored bytes.
+The route stores the file on a dedicated private local disk, not the public disk or a disk selected by `FILESYSTEM_DISK`. It accepts any existing Record. The endpoint does not accept client-controlled `record_id`, `file_path`, `mime_type`, or `file_size` fields. Laravel derives association and metadata from the route model, detected file, and stored bytes.
 
 First attachment returns `201` with `{ "data": { "id", "original_file_name", "mime_type", "file_size", "created_at" } }`. A permitted replacement returns `200` with the same shape. Neither response exposes `file_path`, disk root, storage key, or a public URL. Upload does not change Record source/status, create history or `AIProcessing`, or dispatch jobs.
 
@@ -628,7 +634,7 @@ Store the new file before changing the database reference. Update/create Image m
 
 `GET /api/records/{record}/image` returns `200` with the original bytes, the MIME type detected from stored content, `Content-Disposition: inline`, and `Cache-Control: private, no-store`. The response must not redirect to a public URL or disclose physical paths or storage keys. Byte-range behavior is not part of this contract.
 
-If a non-canceled Record has no associated Image, return `404`. If the Record is `CANCELED`, GET returns `409` with `code=IMAGE_ACCESS_BLOCKED` and `details.reason=RECORD_CANCELED`. Upload/replacement on a canceled Record returns `409` with `code=IMAGE_UPLOAD_BLOCKED` and the same reason.
+If a Record has no associated Image, return `404`.
 
 Unauthenticated requests return `401`; `VIEWER` upload attempts return `403`; missing Records return `404`. Invalid/empty files, unsupported or mismatched content, unsafe/empty sanitized filenames, and files above 10 MiB return Laravel's standard `422` validation response. Storage or metadata persistence failures return `500` with a safe generic message and no exception details or storage paths; the staged file is removed when possible. A post-commit deletion failure does not fail the already committed upload, keeps the new association active, and is logged for operator cleanup. Stateful mutation requests retain Laravel CSRF behavior, including `419` for invalid CSRF.
 

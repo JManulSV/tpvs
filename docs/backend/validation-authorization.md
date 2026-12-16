@@ -33,7 +33,7 @@ Authentication is implemented with Laravel Sanctum stateful SPA authentication b
 | --- | --- | --- |
 | View records and reports | Yes | Yes |
 | Create or upload | Yes | No |
-| Edit, confirm, or cancel | Yes | No |
+| Edit, confirm, or delete | Yes | No |
 | Prepare delivery | Yes | No |
 | Generate reports | Yes | Yes |
 | View a Record image | Yes | Yes |
@@ -55,8 +55,8 @@ The Records API contract is documented in [`api-contract.md`](api-contract.md). 
 | Create a manual record | Yes | No (`403`) |
 | Replace a `MANUAL` or `IMAGE` record in `NEEDS_REVIEW` or `CONFIRMED` | Yes | No (`403`) |
 | Confirm a record in `NEEDS_REVIEW` | Yes | No (`403`) |
-| Cancel a record in `NEEDS_REVIEW` or `ERROR` | Yes | No (`403`) |
-| Replace, confirm, or cancel a record in another state | No (`409`) | No (`403`) |
+| Delete a record in `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED` | Yes | No (`403`) |
+| Replace or confirm a record in another state, or delete a `PENDING` or `PROCESSING` record | No (`409`) | No (`403`) |
 
 Every mutation must authorize on the backend, including requests made directly to Laravel or through the BFF. Client-hidden controls are only presentation.
 
@@ -66,15 +66,14 @@ The image endpoint contract is documented in [`api-contract.md`](api-contract.md
 
 | Operation | `EDITOR` | `VIEWER` |
 | --- | --- | --- |
-| Upload or replace a Record image | Yes, except a canceled Record or an image with AI attempts | No (`403`) |
-| View an image on a non-canceled Record | Yes | Yes |
-| View or mutate an image on a canceled Record | No (`409`) | No (`409` for read, `403` for mutation authorization if applicable) |
+| Upload or replace a Record image | Yes, except an image with AI attempts | No (`403`) |
+| View a Record image | Yes | Yes |
 
 Require `auth:sanctum` on both routes. The upload is state-changing and retains stateful CSRF validation. Authorize image access through the parent Record Policy; do not expose an independent public image URL or rely on frontend visibility.
 
 Validate the uploaded file as non-empty JPEG, PNG, or WebP no larger than 10 MiB. Determine MIME from the content and do not trust the supplied content type or extension alone. Sanitize the client filename before persisting it as metadata and generate the storage key on the server. Reject unsupported content, mismatches, invalid filenames, and oversize files with the standard `422` response.
 
-Only `EDITOR` may upload or replace. `VIEWER` mutation attempts return `403`. An attempt to upload or view an image on a canceled Record returns a stable `409` domain response; no image for a non-canceled Record returns `404` on GET. Replacing an image that has associated `AIProcessing` rows returns `409 IMAGE_REPLACEMENT_BLOCKED`, preserving processing provenance.
+Only `EDITOR` may upload or replace. `VIEWER` mutation attempts return `403`. A Record without an image returns `404` on GET. Replacing an image that has associated `AIProcessing` rows returns `409 IMAGE_REPLACEMENT_BLOCKED`, preserving processing provenance.
 
 The upload must not change source/status, create History or AIProcessing, or enqueue work. Keep file and database consistency with a generated new file, transactionally updated association under a Record lock, compensation on database failure, and post-commit deletion of the old file. Staging/database failures return a generic `500` without internal details; filesystem cleanup failure after commit is diagnostic/operational and must not undo or misreport the committed database association.
 
@@ -86,7 +85,7 @@ The upload must not change source/status, create History or AIProcessing, or enq
 
 ### HTTP and Period Validation
 
-Use Form Requests for list, create, replace, confirmation, and cancellation inputs. Validate the company relationship, required general fields, detail array shape, decimal precision, mutually exclusive commission inputs, all query filter types, and the required cancellation reason. Return the standard Laravel `422` response for malformed or invalid user input.
+Use Form Requests for list, create, replace, confirmation, and deletion inputs. Validate the company relationship, required general fields, detail array shape, decimal precision, mutually exclusive commission inputs, all query filter types, and no payload for deletion. Return the standard Laravel `422` response for malformed or invalid user input.
 
 `year` and `week` are business period identifiers: `year` is the calendar year and `week` is an integer from 1 to 53. Do not validate against ISO or derive dates from these values. Require valid `week_start_date` and `week_end_date` dates with start not after end. Do not impose weekdays or a fixed range length. When a list query supplies `week`, require `year` as well.
 
@@ -100,7 +99,7 @@ A valid new manual aggregate is created with `source=MANUAL` and status `CONFIRM
 
 Replacement is full-aggregate rather than partial: validate all fields and details, accept an optional reason (`null`, blank, or omitted are stored as `''`; a value is trimmed and limited to 2000 characters), and allow only `MANUAL` or `IMAGE` in `NEEDS_REVIEW` or `CONFIRMED`. Update the Record, replace its details in submitted order, and write one history event with the field-level diff in one transaction under a Record row lock. Canonicalize values before comparison: dates `Y-m-d`; amounts and percentages with two decimals; integers as text; enum values for status/source; company name instead of id; and `details[N].campo` for detail fields, with `N` 1-based and equal to `order`. Write one change per changed field; added details produce null-to-value changes and removed details produce value-to-null changes. `delivery_id` is set only on delivery and Word events.
 
-For `NEEDS_REVIEW`, the event is `record_reviewed` if the record was never `CONFIRMED` and `record_corrected` if it was; if no field differs, the event has no changes, and Laravel responds `200` without changing state. For `CONFIRMED`, a different aggregate writes a `record_reopened` event with the supplied reason, the `status` change `CONFIRMED -> NEEDS_REVIEW` first and then the field diff, and returns the record in `NEEDS_REVIEW`; a no-change replacement returns `422 RECORD_UPDATE_NO_CHANGES` with `details.reason=NO_CHANGES` and writes nothing. Reopening requires a separate confirmation afterward. `PENDING`, `PROCESSING`, `ERROR`, and `CANCELED` records return `409 RECORD_UPDATE_BLOCKED` with `details.reason=INVALID_STATE`. Do not allow the endpoint to change source/status directly. For IMAGE records, the associated Image and `AIProcessing` row/result must remain unchanged; correction or reopening must not re-run AI, replace the image, or alter AI evidence.
+For `NEEDS_REVIEW`, the event is `record_reviewed` if the record was never `CONFIRMED` and `record_corrected` if it was; if no field differs, the event has no changes, and Laravel responds `200` without changing state. For `CONFIRMED`, a different aggregate writes a `record_reopened` event with the supplied reason, the `status` change `CONFIRMED -> NEEDS_REVIEW` first and then the field diff, and returns the record in `NEEDS_REVIEW`; a no-change replacement returns `422 RECORD_UPDATE_NO_CHANGES` with `details.reason=NO_CHANGES` and writes nothing. Reopening requires a separate confirmation afterward. `PENDING`, `PROCESSING`, and `ERROR` records return `409 RECORD_UPDATE_BLOCKED` with `details.reason=INVALID_STATE`. Do not allow the endpoint to change source/status directly. For IMAGE records, the associated Image and `AIProcessing` row/result must remain unchanged; correction or reopening must not re-run AI, replace the image, or alter AI evidence.
 
 A failure while writing the aggregate, details, or history event and its changes must roll back all of them.
 
@@ -110,7 +109,7 @@ A failure while writing the aggregate, details, or history event and its changes
 
 Confirmation requires `NEEDS_REVIEW` and a complete, business-valid aggregate. Revalidate the persisted data, allow both `MANUAL` and `IMAGE`, and transactionally persist status `CONFIRMED` with a History status transition. Use the fixed reason `Registro manual confirmado` for MANUAL and `Registro de imagen confirmado` for IMAGE. IMAGE confirmation additionally requires an active Image, company, business period, and complete movement data. AI issues do not by themselves block confirmation after the aggregate passes backend validation. Manual creation confirms in its creation transaction instead. Do not accept a client-provided target state or confirmation reason. Invalid state transitions return `409` with a stable business error code; no partial writes are allowed.
 
-Cancellation requires a non-empty reason and allows only `NEEDS_REVIEW` or `ERROR`. Lock the Record, recheck its state, transactionally set `CANCELED`, and create a History `status` event with the previous state, the authenticated actor, and the supplied reason. Do not accept client-controlled `status` or `source`. Cancellation must preserve the Image, private file, and `AIProcessing` evidence. `CONFIRMED`, `PENDING`, `PROCESSING`, and already canceled records return `409` with a stable business code.
+Deletion (SPEC 37) takes no body and no reason; a body with fields returns `422`. It allows only `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED` records for an `EDITOR`. Lock the Record, recheck its state, and delete its history events and then the Record inside one transaction; the rest cascades. Image files are removed after the commit. `PENDING` and `PROCESSING` records return `409 RECORD_DELETION_BLOCKED`, and nothing is written. The server log records the deletion; no history event is created.
 
 The list's `month` filter uses `week_end_date`, consistent with the product reporting convention. Search is a case-insensitive substring over company name and any detail's affiliation or bank. The income total is derived from details; the commission and return are calculated by Laravel and stored on the Record (SPEC 27). Schema nullability supports provisional IMAGE records; create/replace requests and confirmation validation continue to require complete company, period, and movement data.
 

@@ -9,5 +9,4 @@ enum RecordStatus: string
     case NEEDS_REVIEW = 'NEEDS_REVIEW';
     case ERROR = 'ERROR';
     case CONFIRMED = 'CONFIRMED';
-    case CANCELED = 'CANCELED';
 }

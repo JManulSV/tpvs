@@ -67,7 +67,7 @@ export function RecordsTable({
 function RecordRow({ record, role }: { record: RecordListItem; role: AuthUser["role"] }) {
   const subtitle = getRecordSubtitle(record);
   const action = getRecordRowAction(record, role);
-  const dimAmount = record.return_total == null || record.status === "CANCELED";
+  const dimAmount = record.return_total == null;
   const SourceIcon = record.source === "IMAGE" ? ImageIcon : Pencil;
 
   return (

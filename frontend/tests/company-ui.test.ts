@@ -35,7 +35,7 @@ const company = { id: 7, name: "Acme", records_count: 3, created_at: "2026-01-12
 const impact: CompanyDeletionImpact = {
   company: { id: 7, name: "Acme" },
   records_total: 5,
-  records_by_status: { CONFIRMED: 3, NEEDS_REVIEW: 1, CANCELED: 1 },
+  records_by_status: { CONFIRMED: 3, NEEDS_REVIEW: 1, ERROR: 1 },
   deliveries_count: 2,
   images_count: 4,
   history_events_count: 17,
@@ -136,7 +136,7 @@ describe("delete company content", () => {
     setImpact({ data: impact });
     const html = deleteContent();
 
-    expect(html).toContain("5 registros (Por revisar: 1, Confirmado: 3, Cancelado: 1)");
+    expect(html).toContain("5 registros (Por revisar: 1, Error: 1, Confirmado: 3)");
     expect(html).toContain("2 entregas");
     expect(html).toContain("4 imágenes");
     expect(html).toContain("17 eventos de historial");
@@ -175,7 +175,7 @@ describe("deletion summary lines", () => {
   it("lists only the statuses that have records, in workflow order", () => {
     // Statuses follow the workflow order of RecordStatus, not the order of the input object.
     expect(getDeletionImpactLines(impact)[0]).toBe(
-      "5 registros (Por revisar: 1, Confirmado: 3, Cancelado: 1)",
+      "5 registros (Por revisar: 1, Error: 1, Confirmado: 3)",
     );
   });
 });

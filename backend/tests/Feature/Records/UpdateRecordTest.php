@@ -600,7 +600,6 @@ class UpdateRecordTest extends TestCase
     {
         $editor = User::factory()->create(['role' => UserRole::EDITOR]);
         $statuses = [
-            RecordStatus::CANCELED,
             RecordStatus::PENDING,
             RecordStatus::PROCESSING,
             RecordStatus::ERROR,
@@ -619,7 +618,7 @@ class UpdateRecordTest extends TestCase
         }
 
         $this->assertNoHistoryWritten();
-        $this->assertDatabaseCount('record_details', 4);
+        $this->assertDatabaseCount('record_details', count($statuses));
     }
 
     public function test_failed_history_write_rolls_back_record_and_detail_replacement(): void

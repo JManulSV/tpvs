@@ -55,24 +55,24 @@ Tests
 3. A manual Record may receive its image later. Upload alone does not change Record source/status, create `AIProcessing` or history, or dispatch a job.
 4. An authenticated Editor or Viewer retrieves the image bytes through `GET /api/records/{record}/image`; no public file URL is exposed.
 5. An Editor may replace an image only if it has no AI processing attempts. The old file is deleted after the new association commits.
-6. Canceled Records do not allow image upload, replacement, or viewing. A non-canceled Record without an image returns `404` on GET.
+6. A Record without an image returns `404` on GET. Deleting a Record removes its image file after the commit (SPEC 37).
 
 **AI extraction — phases 8.8–8.9, SPEC 27:**
 
 1. A later AI workflow creates a processing attempt for the stored Image. `OllamaAIService` sends `prompt-v6.txt` and the v6 JSON schema.
 2. `ExtractionValidator` validates and normalizes the output. `ExtractionFinancialCalculator` checks the database ranges and calculates the commission and return with `RecordFinancials`. `RecordExtractionService` stores the company, period, percentage, commission, return, and movements (affiliation, bank, income), and compares them with `source_totals`. `document_number` and `completion_date` stay only in `AIProcessing.result`.
 3. The Record enters `NEEDS_REVIEW` or `ERROR`. Without a percentage, the commission and return stay `null` and confirmation is blocked until the Editor captures it.
-4. An Editor reviews and confirms or cancels it.
+4. An Editor reviews and confirms it, or deletes it (SPEC 37).
 
-## Image Review, Correction, Confirmation, and Cancellation
+## Image Review, Correction, Confirmation, and Deletion
 
 **SPEC:** 09.
 
 **Purpose:** Let an authorized Editor resolve the output of image extraction or a failed processing attempt without bypassing backend validation or the human-confirmation rule.
 
-**Entry points:** `GET /api/records/{id}`, `GET /api/records/{record}/image`, `PUT /api/records/{record}`, `POST /api/records/{record}/confirm`, `POST /api/records/{record}/cancel`, and the existing `POST /api/records/{record}/ai-processing/retry`.
+**Entry points:** `GET /api/records/{id}`, `GET /api/records/{record}/image`, `PUT /api/records/{record}`, `POST /api/records/{record}/confirm`, `DELETE /api/records/{record}`, and the existing `POST /api/records/{record}/ai-processing/retry`.
 
-**Code:** `Domain/Records/Actions/UpdateRecord`, `ConfirmRecord`, and `CancelRecord`, and `Domain/AI/Actions/RetryAiProcessing`.
+**Code:** `Domain/Records/Actions/UpdateRecord`, `ConfirmRecord`, and `DeleteRecord`, and `Domain/AI/Actions/RetryAiProcessing`.
 
 **Preconditions:** The user is authenticated. Mutations require `EDITOR`, CSRF where applicable, and a Record in the state accepted by the operation. The Editor can see the authorized image and the safe `ai_processing` diagnostics.
 
@@ -83,22 +83,22 @@ Tests
 3. To correct a `NEEDS_REVIEW` Record, the Editor submits the complete aggregate (`company_id`, business period, ordered movements, and an optional reason) through the existing replacement endpoint.
 4. Laravel rechecks state, validates the complete aggregate, recalculates financial values, replaces the details, and writes one event with the reason and one change per changed field: `record_reviewed` while the Record was never `CONFIRMED`, `record_corrected` after. A no-change replacement in `NEEDS_REVIEW` writes the same event with no changes. `source`, `status`, Image, and `AIProcessing` remain unchanged.
 5. The Editor confirms a `NEEDS_REVIEW` Record only after backend validation succeeds. Confirmation transactionally sets `CONFIRMED` and writes a `record_confirmed` event with the `status` change and the source-appropriate reason. AI issues are review signals and do not block a complete, valid aggregate.
-6. The Editor may cancel a `NEEDS_REVIEW` or `ERROR` Record with a reason. Cancellation transactionally sets `CANCELED` and writes a `record_canceled` event with the `status` change from the prior state and the reason. Image and AI evidence are preserved.
+6. The Editor may delete a `NEEDS_REVIEW`, `ERROR`, or `CONFIRMED` Record (SPEC 37). Deletion is physical: the Record, its history, Image, AI processings, Delivery and cash denominations are removed in one transaction, and the Image file is removed after the commit. The server log records it. A `PENDING` or `PROCESSING` Record cannot be deleted. `ERROR` Records older than 30 days are also deleted by the daily `records:purge-errors` command.
 7. For `ERROR`, the Editor may instead use the existing manual retry, which performs one provider call per request. Retry remains unavailable for other states.
 8. A `CONFIRMED` Record is not edited in place. The Editor replaces the aggregate, with an optional reason; Laravel writes one `record_reopened` event with `status` `CONFIRMED -> NEEDS_REVIEW` and the field diff, and leaves the Record in `NEEDS_REVIEW`. The Editor then confirms it again in a separate action. A no-change replacement is rejected with `422 RECORD_UPDATE_NO_CHANGES` and does not reopen the record.
 9. The UI never auto-confirms, never treats AI output as financial authority, and disables actions that are not valid for the current role or state.
 
-**Database changes:** Record status, replaced `record_details`, and one history event with its changes for creation, correction, reopening, confirmation, or cancellation. Reopening and correction preserve `Image`, private files, and `AIProcessing`.
+**Database changes:** Record status, replaced `record_details`, and one history event with its changes for creation, correction, reopening, or confirmation. Deletion removes the Record and its dependent rows. Reopening and correction preserve `Image`, private files, and `AIProcessing`.
 
-**Transaction boundary:** Each creation, correction, reopening, confirmation, or cancellation locks/rechecks the Record where applicable and commits its Record/detail/status changes and its history event atomically. Any failure leaves the prior state intact.
+**Transaction boundary:** Each creation, correction, reopening, confirmation, or deletion locks/rechecks the Record where applicable and commits its Record/detail/status changes and its history event atomically. Any failure leaves the prior state intact.
 
-**Authorization:** `EDITOR` only for correction, confirmation, cancellation, and retry. `VIEWER` may read the Record, its authorized image, and safe AI diagnostics.
+**Authorization:** `EDITOR` only for correction, confirmation, deletion, and retry. `VIEWER` may read the Record, its authorized image, and safe AI diagnostics.
 
-**Failure behavior:** Invalid input returns `422`; invalid state returns `409` with `RECORD_UPDATE_BLOCKED`, `RECORD_CONFIRMATION_BLOCKED`, or `RECORD_CANCELLATION_BLOCKED`; forbidden roles return `403`; missing Records return `404`. No partial writes are allowed.
+**Failure behavior:** Invalid input returns `422`; invalid state returns `409` with `RECORD_UPDATE_BLOCKED`, `RECORD_CONFIRMATION_BLOCKED`, or `RECORD_DELETION_BLOCKED`; forbidden roles return `403`; missing Records return `404`. No partial writes are allowed.
 
 **Jobs or events:** No new AI job is dispatched by correction or confirmation. The existing retry endpoint remains the only way to start a new single-call attempt from `ERROR`.
 
-**Tests:** Cover both sources, Editor/Viewer authorization, correction with preserved Image/AI, field-level diff and no-op behavior, reopening of `CONFIRMED`, confirmation of complete and incomplete IMAGE records, unresolved AI issues, cancellation from `NEEDS_REVIEW` and `ERROR`, rejection for other states, transactional rollback, and image access after cancellation.
+**Tests:** Cover both sources, Editor/Viewer authorization, correction with preserved Image/AI, field-level diff and no-op behavior, reopening of `CONFIRMED`, confirmation of complete and incomplete IMAGE records, unresolved AI issues, deletion from `NEEDS_REVIEW`, `ERROR`, and `CONFIRMED`, rejection of `PENDING` and `PROCESSING`, transactional rollback with the image file kept, and the daily purge of old `ERROR` records.
 
 ## Record Change History
 
@@ -117,7 +117,7 @@ Tests
 1. Laravel paginates the Record's `history_events` (including delivery events) ordered by `created_at` descending and `id` descending, with `user` and `changes` eager loaded.
 2. `page` defaults to 1 and `per_page` defaults to 50 with a maximum of 100; both count events.
 3. Each event exposes `action`, `reason`, `created_at`, `delivery_id`, the acting user's public identity, and `changes` (`field_name`, canonical `previous_value`/`new_value`) in stored order.
-4. Actions are `record_created`, `record_reviewed`, `record_corrected`, `record_reopened`, `record_confirmed`, `record_canceled`, `delivery_created`, `delivery_updated`, and `document_generated`. Field names stay as before: `status`, `company`, `week_end_date`, `details[1].income`, `denominations[500.00]`, and so on.
+4. Actions are `record_created`, `record_reviewed`, `record_corrected`, `record_reopened`, `record_confirmed`, `delivery_created`, `delivery_updated`, and `document_generated`. Field names stay as before: `status`, `company`, `week_end_date`, `details[1].income`, `denominations[500.00]`, and so on.
 
 **Database changes:** None; the endpoint only reads `history_events` and `history_changes`.
 

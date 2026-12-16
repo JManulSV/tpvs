@@ -18,7 +18,7 @@ vi.mock("@/features/records/hooks/use-records", () => ({
     error: null,
     refetch: () => undefined,
   }),
-  useCancelRecord: () => ({ isPending: false, mutateAsync: async () => undefined, reset: () => undefined }),
+  useDeleteRecord: () => ({ isPending: false, mutateAsync: async () => undefined, reset: () => undefined }),
   useRetryAiProcessing: () => ({ isPending: false, mutateAsync: async () => undefined, reset: () => undefined }),
 }));
 
@@ -32,11 +32,10 @@ describe("getReadingRedirectHref", () => {
     expect(getReadingRedirectHref("NEEDS_REVIEW", 5)).toBe("/records/5");
   });
 
-  it("does not redirect while reading, on error, or when canceled", () => {
+  it("does not redirect while reading or on error", () => {
     expect(getReadingRedirectHref("PENDING", 5)).toBeNull();
     expect(getReadingRedirectHref("PROCESSING", 5)).toBeNull();
     expect(getReadingRedirectHref("ERROR", 5)).toBeNull();
-    expect(getReadingRedirectHref("CANCELED", 5)).toBeNull();
   });
 });
 
@@ -49,15 +48,12 @@ describe("ImageReadingStatus", () => {
     expect(html).toContain("Abriendo el registro para revisarlo");
   });
 
-  it("keeps retry and cancel on error without a redirect message", () => {
+  it("keeps retry and delete on error without a redirect message", () => {
     const html = render("ERROR");
 
     expect(html).toContain("Reintentar lectura");
-    expect(html).toContain("Cancelar registro");
+    expect(html).toContain("Eliminar registro");
     expect(html).not.toContain("Abriendo el registro");
   });
 
-  it("keeps the canceled message", () => {
-    expect(render("CANCELED")).toContain("El registro fue cancelado.");
-  });
 });

@@ -4,7 +4,6 @@ import type { RecordBanner } from "../../utils/detail";
 const toneClass: Record<RecordBanner["tone"], string> = {
   info: "bg-accent text-accent-foreground",
   review: "bg-status-needs-review-bg text-status-needs-review",
-  cancel: "bg-status-canceled-bg text-status-canceled",
   error: "bg-status-error-bg text-status-error",
 };
 

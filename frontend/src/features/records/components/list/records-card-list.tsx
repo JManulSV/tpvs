@@ -19,7 +19,7 @@ export function RecordsCardList({ records, role }: { records: RecordListItem[]; 
       {records.map((record) => {
         const subtitle = getRecordSubtitle(record);
         const action = getRecordRowAction(record, role);
-        const dimAmount = record.return_total == null || record.status === "CANCELED";
+        const dimAmount = record.return_total == null;
 
         return (
           <li

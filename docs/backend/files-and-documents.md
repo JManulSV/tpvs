@@ -11,8 +11,8 @@ Record images: SPEC 05. Word delivery document: SPEC 12, 14. Excel report: SPEC 
 - Accept JPEG, PNG, and WebP up to 10 MiB; validate detected content, size, and association with a Record.
 - Generate storage keys with a UUID and an extension derived from detected MIME. Never use the uploaded filename as a path.
 - Expose image bytes only through authenticated and authorized Laravel requests. Do not expose physical paths, storage keys, public URLs, or public symlinks.
-- Permit `EDITOR` to upload or replace on any non-canceled Record; allow authenticated `EDITOR` and `VIEWER` to view an image on a non-canceled Record.
-- Return `404` when a non-canceled Record has no image. Block image access and upload/replacement on `CANCELED` Records with stable `409` errors.
+- Permit `EDITOR` to upload or replace on any Record; allow authenticated `EDITOR` and `VIEWER` to view an image.
+- Return `404` when a Record has no image. Deleting a Record deletes its image file from `record_images` after the commit (SPEC 37).
 - Reject replacement if the active Image has AIProcessing attempts. This preserves the association between attempts and the bytes processed.
 - Store the new file before updating Image metadata transactionally under a Record lock. Remove the new file if database persistence fails; delete the old file only after commit.
 - If post-commit deletion of an old file fails, keep the new image active and log the orphan for cleanup; never disclose storage details in the HTTP response. A staged-file or metadata-persistence failure returns a safe generic `500` and removes the staged file when possible.

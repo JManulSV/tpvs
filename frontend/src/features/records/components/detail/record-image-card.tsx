@@ -33,9 +33,7 @@ export function RecordImageCard({
     >
       <h2 className="text-base/6 font-semibold" id="record-image-heading">{title}</h2>
 
-      {record.status === "CANCELED" ? (
-        <p className="text-sm text-muted-foreground">La imagen ya no está disponible.</p>
-      ) : image === null ? (
+      {image === null ? (
         emptyContent
       ) : (
         <>

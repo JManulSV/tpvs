@@ -60,7 +60,7 @@ class CompaniesApiTest extends TestCase
 
         Record::factory()->for($first)->count(2)->create(['status' => RecordStatus::CONFIRMED]);
         Record::factory()->for($first)->create(['status' => RecordStatus::NEEDS_REVIEW]);
-        Record::factory()->for($second)->create(['status' => RecordStatus::CANCELED]);
+        Record::factory()->for($second)->create(['status' => RecordStatus::ERROR]);
 
         $response = $this->actingAs(User::factory()->create(), 'web')
             ->getJson('/api/companies?per_page=2');
@@ -291,7 +291,7 @@ class CompaniesApiTest extends TestCase
         $confirmed = Record::factory()->for($company)->create(['status' => RecordStatus::CONFIRMED]);
         Record::factory()->for($company)->create(['status' => RecordStatus::CONFIRMED]);
         $review = Record::factory()->for($company)->create(['status' => RecordStatus::NEEDS_REVIEW]);
-        Record::factory()->for($company)->create(['status' => RecordStatus::CANCELED]);
+        Record::factory()->for($company)->create(['status' => RecordStatus::ERROR]);
         Record::factory()->for($other)->create(['status' => RecordStatus::CONFIRMED]);
 
         Delivery::factory()->for($confirmed)->create();
@@ -306,7 +306,7 @@ class CompaniesApiTest extends TestCase
             ->assertExactJson(['data' => [
                 'company' => ['id' => $company->id, 'name' => 'Acme'],
                 'records_total' => 4,
-                'records_by_status' => ['CONFIRMED' => 2, 'NEEDS_REVIEW' => 1, 'CANCELED' => 1],
+                'records_by_status' => ['CONFIRMED' => 2, 'NEEDS_REVIEW' => 1, 'ERROR' => 1],
                 'deliveries_count' => 1,
                 'images_count' => 2,
                 'history_events_count' => 4,

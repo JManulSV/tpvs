@@ -1,7 +1,6 @@
 import { apiClient } from "@/lib/api-client";
 import {
   toRecordsApiError,
-  type CancelRecordInput,
   type ManualRecordInput,
   type RecordDetailView,
   type RecordHistoryParams,
@@ -88,10 +87,10 @@ export const recordsService = {
     }
   },
 
-  async cancel(id: number, input: CancelRecordInput): Promise<RecordDetailView> {
+  /** Irreversible. Removes the record with its image, AI processings, delivery and history. */
+  async delete(id: number): Promise<void> {
     try {
-      const response = await apiClient.post<RecordResponse>(`records/${id}/cancel`, input);
-      return response.data.data;
+      await apiClient.delete(`records/${id}`);
     } catch (error) {
       throw toRecordsApiError(error);
     }

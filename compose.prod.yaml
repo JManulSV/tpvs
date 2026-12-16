@@ -53,6 +53,12 @@ services:
     # --max-time restarts the worker every hour (restart: unless-stopped) to release memory.
     command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--timeout=330", "--max-time=3600"]
 
+  tpvs-scheduler:
+    image: tpvs-backend:prod
+    build: *backend-prod-build
+    environment: *laravel-prod-env
+    command: ["php", "artisan", "schedule:work"]
+
   tpvs-frontend:
     image: tpvs-frontend:prod
     build:

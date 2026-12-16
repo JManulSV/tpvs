@@ -50,7 +50,6 @@ describe("getRecordRowAction", () => {
       NEEDS_REVIEW: "Revisar",
       ERROR: "Ver error",
       CONFIRMED: null,
-      CANCELED: null,
     });
   });
 
@@ -90,7 +89,6 @@ describe("getRecordSubtitle", () => {
 
   it("is empty for other states without movements", () => {
     expect(getRecordSubtitle(record({ status: "NEEDS_REVIEW" }))).toBe("");
-    expect(getRecordSubtitle(record({ status: "CANCELED" }))).toBe("");
   });
 });
 

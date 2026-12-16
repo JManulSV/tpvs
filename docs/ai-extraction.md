@@ -260,7 +260,7 @@ Incorrect document:
 
 ```text
 NEEDS_REVIEW
-  -> CANCELED
+  -> deleted (SPEC 37)
 ```
 
 A confirmed record can be modified:
@@ -419,7 +419,7 @@ If the AI finished correctly but the result only needs review:
 - the Editor corrects the record manually.
 
 If the image is wrong:
-- the record is canceled;
+- the Editor deletes the record (SPEC 37), which removes its image and AI attempts;
 - a new record is created if needed.
 
 ## 17. Jobs and Architecture

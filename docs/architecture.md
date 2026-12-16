@@ -90,7 +90,7 @@ Responsibilities:
 - support manual record capture;
 - manage state transitions;
 - support review and confirmation;
-- support cancellation.
+- support physical deletion (SPEC 37).
 
 ### Image Module
 Responsibilities:

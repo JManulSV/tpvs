@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { StatusStrip } from "@/features/dashboard/components/status-strip";
 import {
   formatRelativeTime,
   getGreeting,
@@ -109,13 +112,34 @@ describe("getStatusCellHref", () => {
 
   it("links work-queue cells by status only", () => {
     expect(getStatusCellHref("needs_review", period)).toBe("/records?status=NEEDS_REVIEW");
-    expect(getStatusCellHref("error", period)).toBe("/records?status=ERROR");
     expect(getStatusCellHref("pending", period)).toBe("/records?status=PENDING");
     expect(getStatusCellHref("processing", period)).toBe("/records?status=PROCESSING");
   });
 
   it("links monthly cells with year and month", () => {
     expect(getStatusCellHref("confirmed_month", period)).toBe("/records?status=CONFIRMED&year=2026&month=11");
-    expect(getStatusCellHref("canceled_month", period)).toBe("/records?status=CANCELED&year=2026&month=11");
+  });
+});
+
+describe("StatusStrip", () => {
+  it("shows exactly four work-queue cards: Pendientes, Confirmados, Revisar, Procesando", () => {
+    const html = renderToStaticMarkup(
+      createElement(StatusStrip, {
+        counts: { pending: 3, confirmed_month: 5, needs_review: 2, processing: 1 },
+        period: { year: 2026, month: 11 },
+      }),
+    );
+
+    const cardLabels = [...html.matchAll(/aria-label="([^"]+)"/g)]
+      .map((match) => match[1])
+      .filter((label) => label.endsWith("Ver registros"));
+
+    expect(cardLabels).toEqual([
+      "Pendientes: 3. Ver registros",
+      "Confirmados del mes: 5. Ver registros",
+      "Por revisar: 2. Ver registros",
+      "Procesando: 1. Ver registros",
+    ]);
+    expect(html).not.toContain("Con error");
   });
 });
