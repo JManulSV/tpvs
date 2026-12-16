@@ -74,10 +74,10 @@ Etiquetas nuevas del historial:
    1. `POST /api/companies` crea la empresa.
    2. `POST /api/records/from-image` sube una imagen; la cola `sync` ejecuta `ProcessImageJob`; `GET /api/records/{id}` devuelve `NEEDS_REVIEW` con los movimientos extraídos y un `ai_processings` exitoso.
    3. `GET /api/reports` del mes no incluye el registro.
-   4. `PUT /api/records/{id}` corrige el ingreso de un movimiento; el historial tiene `record_corrected`.
+   4. `PUT /api/records/{id}` corrige el ingreso de un movimiento; el historial tiene `record_reviewed`, porque el registro todavía no se ha confirmado nunca (`UpdateRecord`).
    5. `POST /api/records/{id}/confirm` deja el registro `CONFIRMED`.
    6. `PUT /api/records/{id}/delivery` prepara la entrega con efectivo solicitado y denominaciones que cuadran.
-   7. `POST /api/deliveries/{id}/document` devuelve un `.docx`; abierto con `ZipArchive`, `word/document.xml` contiene el nombre de la empresa y el importe de devolución que devolvió la API.
+   7. `POST /api/deliveries/{id}/document` devuelve un `.docx`; abierto con `ZipArchive`, `word/document.xml` contiene el nombre de quien entrega y los importes en efectivo y por transferencia que devolvió la API. El recibo no imprime la empresa (SPEC 32 y 34).
    8. `GET /api/reports` incluye el registro con los mismos totales que `GET /api/records/{id}`; `GET /api/documents/excel` devuelve un `.xlsx` con la empresa y esos importes.
    9. `PUT /api/records/{id}` sobre el confirmado lo reabre a `NEEDS_REVIEW` con `record_reopened`; `GET /api/reports` y el Excel ya no lo incluyen.
    10. `GET /api/records/{id}/history` devuelve los eventos en el orden del recorrido.
@@ -91,7 +91,7 @@ Etiquetas nuevas del historial:
 - [ ] `EndToEndJourneyTest` pasa y cubre los diez pasos del plan, del alta de la empresa al historial final.
 - [ ] En `EndToEndJourneyTest`, la única llamada HTTP saliente es la de Ollama, y la simula `Http::fake`.
 - [ ] Antes de confirmar y después de reabrir, el registro no aparece en `GET /api/reports` ni en el Excel.
-- [ ] El Word generado contiene el nombre de la empresa y el importe de devolución que devolvió la API.
+- [ ] El Word generado contiene el nombre de quien entrega y los importes en efectivo y por transferencia que devolvió la API.
 - [ ] Los totales del registro en `GET /api/reports` y en el Excel son iguales a los de `GET /api/records/{id}`.
 - [ ] `ViewerAuthorizationMatrixTest` tiene una fila por cada una de las 12 rutas de la tabla, y cada una responde `403` sin cambiar filas, atributos ni archivos.
 - [ ] Una ruta `api` que modifica datos y no está en la matriz hace fallar `test_every_mutating_api_route_is_in_the_matrix`.
