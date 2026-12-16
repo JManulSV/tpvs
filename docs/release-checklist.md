@@ -1,17 +1,19 @@
 # Lista de liberación
 
-Última ejecución: pendiente · SPEC 39 · commit pendiente
+Última ejecución: 2026-12-16 · SPEC 39 · commit pendiente
 
 Las rutas de las pruebas son relativas a `backend/tests/`. Cada caso se verifica con la prueba indicada; la columna «Resultado» se rellena al cerrar el SPEC.
 
 ## Requisitos
 
-- [ ] `make test` (número de pruebas pendiente)
-- [ ] Pint sobre los archivos modificados
-- [ ] `npm test` (en `frontend/`)
-- [ ] `npm run lint` (en `frontend/`)
-- [ ] `npx tsc --noEmit` (en `frontend/`)
-- [ ] `npm run build` (en `frontend/`)
+Ejecución del paso 5 (2026-12-16, commit pendiente):
+
+- [x] `make test`: 602 pruebas, 3 246 aserciones, en verde (contra `tpvs_test`)
+- [x] Pint sobre los 7 archivos PHP modificados: PASS
+- [x] `npm test` (en `frontend/`): 25 archivos, 375 pruebas, en verde
+- [x] `npm run lint` (en `frontend/`): sin errores
+- [x] `npx tsc --noEmit` (en `frontend/`): sin errores
+- [x] `npm run build` (en `frontend/`): compilación correcta
 
 ## Casos
 
@@ -24,7 +26,7 @@ Las rutas de las pruebas son relativas a `backend/tests/`. Cada caso se verifica
 | N5 | Word | `.docx` válido con imagen, importes y nombres. | `Feature/DeliveryDocumentApiTest.php` → `test_an_editor_downloads_a_valid_word_document_with_private_headers`; `test_jpeg_png_and_webp_images_all_generate_a_document_with_one_embedded_picture`; `Feature/EndToEndJourneyTest.php` → `test_an_image_travels_from_upload_to_word_reports_and_excel` | No | ⏳ pendiente |
 | N6 | Excel | `.xlsx` con solo registros `CONFIRMED` y totales iguales a los del registro. | `Feature/ReportExcelApiTest.php` → `test_the_detailed_export_matches_the_report_totals_and_only_includes_confirmed_records`; `Feature/EndToEndJourneyTest.php` → `test_an_image_travels_from_upload_to_word_reports_and_excel` | No | ⏳ pendiente |
 | F1 | Imagen ilegible | Termina en `ERROR` con diagnóstico seguro, o en `NEEDS_REVIEW` con campos vacíos y avisos; nunca `CONFIRMED`; la confirmación queda bloqueada hasta completar los datos. | `Feature/ProcessImageJobTest.php` → `test_an_unreadable_extraction_with_null_values_stays_in_review_and_cannot_be_confirmed`; `test_an_unreadable_extraction_without_movements_ends_in_error_with_a_safe_code` | Sí (`ilegible.jpeg`) | ⏳ pendiente |
-| F2 | JSON de IA inválido | `ERROR`, sin aplicar detalles y sin exponer la respuesta cruda. | `Feature/ProcessImageJobTest.php` → `test_structural_failure_finishes_in_error_without_applying_details`; `Feature/OllamaAIServiceTest.php` → `test_it_preserves_non_json_model_content_for_contract_validation`. **Parcial:** ninguna prueba comprueba que la API no devuelva `raw_response`. Pendiente de decisión. | No | ⏳ pendiente |
+| F2 | JSON de IA inválido | `ERROR`, sin aplicar detalles y sin exponer la respuesta cruda. | `Feature/ProcessImageJobTest.php` → `test_structural_failure_finishes_in_error_without_applying_details`; `Feature/OllamaAIServiceTest.php` → `test_it_preserves_non_json_model_content_for_contract_validation`. `Feature/Records/ShowRecordTest.php` → `test_a_failed_extraction_does_not_expose_the_raw_model_response` | No | ⏳ pendiente |
 | F3 | Empresa desconocida | `company_id` queda `null` con aviso; la confirmación se bloquea hasta que `EDITOR` asigna una empresa. | `Feature/RecordExtractionServiceTest.php` → `test_it_leaves_company_unresolved_when_the_extracted_name_is_not_in_the_catalog`; `Feature/Records/ConfirmRecordTest.php` → `test_image_record_without_a_company_cannot_be_confirmed_until_one_is_assigned` | Sí (`prueba2.jpeg`) | ⏳ pendiente |
 | F4 | Campo faltante | El campo queda `null` con aviso; la confirmación responde `409 RECORD_CONFIRMATION_BLOCKED`. | `Feature/ProcessImageJobTest.php` → `test_an_extraction_without_percentage_leaves_the_totals_null_without_using_the_printed_commission`; `Feature/Records/ConfirmRecordTest.php` → `test_confirmation_rejects_provisional_image_record_with_missing_business_fields` | No | ⏳ pendiente |
 | F5 | Comisión incorrecta | La comisión impresa distinta de la calculada produce `SOURCE_TOTAL_MISMATCH`; se guarda la calculada. | `Feature/ProcessImageJobTest.php` → `test_a_printed_commission_different_from_the_calculated_one_is_a_discrepancy` | No | ⏳ pendiente |

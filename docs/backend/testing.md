@@ -75,4 +75,5 @@ SPEC 39 adds one test per failure case that had no automated check, each in the 
 - `ProcessImageJobTest`: an extraction whose values are all `null` with one movement stays `NEEDS_REVIEW` with `MISSING_VALUE` issues and no history, and confirmation returns `409` (F1). An extraction without movements ends in `ERROR` with the safe code `AI_EXTRACTION_INVALID_STRUCTURE` (F1).
 - `RecordExtractionServiceTest`: a name that is not in the catalog leaves `company_id` `null`, reports `COMPANY_NOT_FOUND` with the extracted name as its value, and keeps the record in `PROCESSING` (F3).
 - `ConfirmRecordTest`: an image record with every business field but no company returns `409`, and confirms once a company is assigned (F3).
+- `ShowRecordTest`: a failed extraction returns `ai_processing.status` and `issues`, but never `raw_response` or its text (F2).
 - `DeleteRecordTest`: a deleted `CONFIRMED` record is in `GET /api/reports` and in the Excel export before deletion, and absent from both after it (F9).

@@ -91,13 +91,15 @@ Business errors expose a stable code:
 
 ```json
 {
-  "message": "The record cannot be confirmed.",
+  "message": "The record cannot be confirmed until its business data is valid.",
   "code": "RECORD_CONFIRMATION_BLOCKED",
   "details": {
-    "reason": "FINANCIAL_MISMATCH"
+    "reason": "BUSINESS_VALIDATION_FAILED"
   }
 }
 ```
+
+`message` is technical text in English and is not shown to users. The frontend chooses the Spanish text from `code` and `details.reason` (`features/records/utils/blocked-messages.ts`, tested in `tests/record-blocked-messages.test.ts`). A new code or reason needs a frontend entry; until then the user sees a generic Spanish message.
 
 ## Companies (SPEC 03, 23)
 
