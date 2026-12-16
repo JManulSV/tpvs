@@ -12,8 +12,9 @@ import { RecordActionDialog } from "../record-action-dialog";
 
 export function ImageReadingStatus({ recordId }: { recordId: number }) {
   const router = useRouter();
-  const recordQuery = useRecord(recordId);
   const deleteRecord = useDeleteRecord();
+  // Stop observing a deleted record before its cache is dropped, so it is not fetched again (404).
+  const recordQuery = useRecord(recordId, { enabled: !deleteRecord.isSuccess });
   const retryAiProcessing = useRetryAiProcessing();
 
   // Client clock for the elapsed time only; nothing is stored in the browser.
