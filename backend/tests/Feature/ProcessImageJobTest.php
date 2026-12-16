@@ -10,11 +10,13 @@ use App\Domain\AI\RecordExtractionService;
 use App\Enums\AiProcessingStatus;
 use App\Enums\RecordSource;
 use App\Enums\RecordStatus;
+use App\Enums\UserRole;
 use App\Jobs\ProcessImageJob;
 use App\Models\AiProcessing;
 use App\Models\Company;
 use App\Models\Image;
 use App\Models\Record;
+use App\Models\User;
 use Illuminate\Contracts\Queue\Job as QueueJobContract;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -107,6 +109,83 @@ class ProcessImageJobTest extends TestCase
         $this->assertDatabaseCount('record_details', 0);
         $this->assertNoHistoryWritten();
         $this->assertSame('private provider response', $processing->fresh()->result['raw_response']);
+    }
+
+    /**
+     * SPEC 39 (F1): an unreadable image yields a well-formed extraction whose
+     * values are all null, with one movement row. It is never usable on its own:
+     * it stays in review with the gaps visible, and confirmation is blocked.
+     */
+    public function test_an_unreadable_extraction_with_null_values_stays_in_review_and_cannot_be_confirmed(): void
+    {
+        Storage::fake('record_images');
+        [$record, $image, $processing] = $this->aggregate();
+        $this->mock(AIService::class, function ($mock): void {
+            $mock->shouldReceive('extract')->once()->andReturn($this->makeResult($this->unreadableExtraction(movements: 1)));
+        });
+
+        $this->runJob($processing->id);
+
+        $fresh = $record->fresh();
+        $this->assertSame(RecordStatus::NEEDS_REVIEW, $fresh->status);
+        $this->assertNull($fresh->company_id);
+        $this->assertNull($fresh->commission_percentage);
+        $this->assertNull($fresh->commission);
+        $this->assertNull($fresh->return_amount);
+        $this->assertNull($fresh->year);
+        $this->assertDatabaseCount('record_details', 1);
+        $this->assertNull($fresh->details()->firstOrFail()->income);
+        $this->assertNoHistoryWritten();
+        $codes = array_column($processing->fresh()->result['issues'], 'code');
+        $this->assertContains('MISSING_VALUE', $codes);
+        $this->assertNotEmpty($codes);
+
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+        $this->actingAs($editor, 'web')
+            ->postJson('/api/records/'.$record->id.'/confirm', [])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'RECORD_CONFIRMATION_BLOCKED');
+
+        $this->assertSame(RecordStatus::NEEDS_REVIEW, $record->fresh()->status);
+    }
+
+    /**
+     * SPEC 39 (F1): when the model returns no movements at all, the extraction
+     * is structurally unusable. It ends in ERROR with a code only, not raw text.
+     */
+    public function test_an_unreadable_extraction_without_movements_ends_in_error_with_a_safe_code(): void
+    {
+        Storage::fake('record_images');
+        [$record, $image, $processing] = $this->aggregate();
+        $this->mock(AIService::class, function ($mock): void {
+            $mock->shouldReceive('extract')->once()->andReturn($this->makeResult($this->unreadableExtraction(movements: 0)));
+        });
+
+        $this->runJob($processing->id);
+
+        $this->assertSame(RecordStatus::ERROR, $record->fresh()->status);
+        $this->assertSame(AiProcessingStatus::ERROR, $processing->fresh()->status);
+        $this->assertSame('AI_EXTRACTION_INVALID_STRUCTURE', $processing->fresh()->error_message);
+        $this->assertDatabaseCount('record_details', 0);
+        $this->assertNotSame(RecordStatus::CONFIRMED, $record->fresh()->status);
+        $this->assertNoHistoryWritten();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function unreadableExtraction(int $movements): array
+    {
+        $nullField = ['value' => null, 'confidence' => 0];
+
+        return [
+            'record' => array_fill_keys([
+                'company_name', 'document_number', 'completion_date', 'year', 'week',
+                'week_start_date', 'week_end_date', 'commission_percentage',
+            ], $nullField),
+            'details' => array_fill(0, $movements, array_fill_keys(['affiliation', 'bank', 'income'], $nullField)),
+            'source_totals' => array_fill_keys(['income', 'commission', 'return_amount'], $nullField),
+        ];
     }
 
     public function test_four_unconvertible_numeric_values_still_persist_usable_fields(): void

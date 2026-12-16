@@ -28,7 +28,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | — | Optional edit reason, compact save bar, and collapsed history | 36 | Complete |
 | — | Physical record deletion, `CANCELED` removed, daily purge of `ERROR` records older than 30 days, four dashboard cards | 37 | Complete |
 | 8.16 | End-to-end integration (journey test, `VIEWER` authorization matrix, real-model checkpoint) | 38 | Complete |
-| 8.17 | Release testing | — | Pending |
+| 8.17 | Release testing (release checklist, coverage gaps, real-model checkpoint) | 39 | Complete |
 | 8.18 | Office LAN deployment | — | Pending |
 
 ## Pending Phases
