@@ -3,7 +3,7 @@ import type { RecordSource, RecordStatus } from "../types";
 export type RecordActionPermissions = {
   canCorrect: boolean;
   canConfirm: boolean;
-  canCancel: boolean;
+  canDelete: boolean;
   canRetryAiProcessing: boolean;
 };
 
@@ -15,9 +15,17 @@ type RecordActionState = {
 const noActions: RecordActionPermissions = {
   canCorrect: false,
   canConfirm: false,
-  canCancel: false,
+  canDelete: false,
   canRetryAiProcessing: false,
 };
+
+/** Copy for the irreversible delete dialog, shared by the detail screen and the capture status. */
+export const deleteRecordCopy = {
+  title: "Eliminar registro",
+  confirmLabel: "Eliminar registro",
+  description:
+    "Se borran el registro, su imagen, sus procesamientos, su entrega y su historial. No se puede deshacer.",
+} as const;
 
 export function getRecordActionPermissions(
   record: RecordActionState | null,
@@ -34,7 +42,7 @@ export function getRecordActionPermissions(
   return {
     canCorrect: inReview || isConfirmed,
     canConfirm: inReview,
-    canCancel: inReview || inError,
+    canDelete: inReview || inError || isConfirmed,
     canRetryAiProcessing: inError && record.source === "IMAGE",
   };
 }

@@ -208,10 +208,6 @@ export type UpdateManualRecordInput = ManualRecordInput & {
   reason: string;
 };
 
-export type CancelRecordInput = {
-  reason: string;
-};
-
 export type RecordValidationErrors = Record<string, string[]>;
 
 type LaravelErrorResponse = {

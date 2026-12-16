@@ -1,16 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { useResetOnHide } from "@/hooks/use-reset-on-hide";
-import { useCancelRecord, useConfirmRecord, useRecord, useRetryAiProcessing } from "../../hooks/use-records";
+import { useConfirmRecord, useDeleteRecord, useRecord, useRetryAiProcessing } from "../../hooks/use-records";
 import { RecordsApiError, type RecordStatus } from "../../types";
-import { getRecordActionPermissions } from "../../utils/actions";
+import { deleteRecordCopy, getRecordActionPermissions } from "../../utils/actions";
 import { getRecordBanner } from "../../utils/detail";
 import { ManualRecordForm } from "../capture/manual-record-form";
 import { RecordActionDialog } from "../record-action-dialog";
 import { RecordEditor } from "../record-editor";
-import { RecordCancelPanel } from "./record-cancel-panel";
 import { RecordDeliveryCard } from "./record-delivery-card";
 import { RecordDetailBanner } from "./record-detail-banner";
 import { RecordDetailHeader } from "./record-detail-header";
@@ -25,35 +25,37 @@ import { RecordProcessingCard } from "./record-processing-card";
 export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; recordId: number }) {
   const recordQuery = useRecord(recordId);
   const confirmRecord = useConfirmRecord();
-  const cancelRecord = useCancelRecord();
+  const deleteRecord = useDeleteRecord();
   const retryAiProcessing = useRetryAiProcessing();
+  const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [isCancelOpen, setIsCancelOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // Set once the delete succeeds, until the navigation to /records leaves this screen.
+  const [isDeleted, setIsDeleted] = useState(false);
   // Status when editing started (for the reopen notice) and unsaved changes (they block confirming).
   const [editStartStatus, setEditStartStatus] = useState<RecordStatus | null>(null);
   const [editDirtyCount, setEditDirtyCount] = useState(0);
   const [reopenNotice, setReopenNotice] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const record = recordQuery.data;
 
   // Dialogs and action messages belong to one visit. An edit in progress is a draft and stays.
   useResetOnHide(() => {
     setIsConfirmOpen(false);
-    setIsCancelOpen(false);
-    setCancelReason("");
+    setIsDeleteOpen(false);
+    setIsDeleted(false);
     setConfirmError(null);
-    setCancelError(null);
+    setDeleteError(null);
     setRetryError(null);
     setSuccessMessage(null);
     setReopenNotice(false);
   });
 
-  if (recordQuery.isPending) {
+  if (recordQuery.isPending || isDeleted) {
     return <RecordDetailSkeleton />;
   }
 
@@ -114,25 +116,18 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
     }
   }
 
-  async function handleCancel() {
+  async function handleDelete() {
     if (!record) return;
-    const reason = cancelReason.trim();
-    if (reason === "") {
-      setCancelError("El motivo de la cancelación es obligatorio.");
-      return;
-    }
-
-    setCancelError(null);
+    setDeleteError(null);
     setSuccessMessage(null);
-    cancelRecord.reset();
+    deleteRecord.reset();
 
     try {
-      await cancelRecord.mutateAsync({ id: record.id, input: { reason } });
-      setIsCancelOpen(false);
-      setCancelReason("");
-      setSuccessMessage("El registro se canceló correctamente.");
+      await deleteRecord.mutateAsync(record.id);
+      setIsDeleted(true);
+      router.replace("/records");
     } catch (error) {
-      await reportActionError(error, setCancelError, "No se pudo cancelar el registro.");
+      await reportActionError(error, setDeleteError, "No se pudo eliminar el registro.");
     }
   }
 
@@ -174,16 +169,15 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
     setIsEditing(false);
   }
 
-  function closeCancelPanel() {
-    setIsCancelOpen(false);
-    setCancelError(null);
+  function closeDeleteDialog() {
+    setIsDeleteOpen(false);
+    setDeleteError(null);
   }
 
-  function openCancelDialog() {
-    setCancelError(null);
-    cancelRecord.reset();
-    setCancelReason("");
-    setIsCancelOpen(true);
+  function openDeleteDialog() {
+    setDeleteError(null);
+    deleteRecord.reset();
+    setIsDeleteOpen(true);
   }
 
   return (
@@ -191,24 +185,13 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
       <RecordDetailHeader
         isRetrying={retryAiProcessing.isPending}
         confirmBlocked={isEditing && editDirtyCount > 0}
-        onCancel={openCancelDialog}
         onConfirm={openConfirmDialog}
+        onDelete={openDeleteDialog}
         onEdit={startEditing}
         onRetry={() => void handleRetry()}
         permissions={permissions}
         record={record}
       />
-
-      {isCancelOpen && (
-        <RecordCancelPanel
-          error={cancelError}
-          isPending={cancelRecord.isPending}
-          onBack={closeCancelPanel}
-          onConfirm={() => void handleCancel()}
-          onReasonChange={setCancelReason}
-          reason={cancelReason}
-        />
-      )}
 
       {banner !== null && <RecordDetailBanner banner={banner} />}
       {successMessage && <RecordDetailBanner banner={{ tone: "info", title: successMessage, text: null }} />}
@@ -260,6 +243,19 @@ export function RecordDetailScreen({ canEdit, recordId }: { canEdit: boolean; re
           </div>
         </div>
       </div>
+
+      {isDeleteOpen && (
+        <RecordActionDialog
+          confirmLabel={deleteRecordCopy.confirmLabel}
+          description={deleteRecordCopy.description}
+          destructive
+          error={deleteError}
+          isPending={deleteRecord.isPending}
+          onClose={closeDeleteDialog}
+          onConfirm={() => void handleDelete()}
+          title={deleteRecordCopy.title}
+        />
+      )}
 
       {isConfirmOpen && (
         <RecordActionDialog

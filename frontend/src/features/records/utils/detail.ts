@@ -83,7 +83,7 @@ export function getRecordBanner(
       return {
         tone: "error",
         title: "El procesamiento falló.",
-        text: "Un Editor puede reintentar el procesamiento o cancelar el registro.",
+        text: "Un Editor puede reintentar el procesamiento o eliminar el registro.",
       };
     case "CANCELED":
       return {

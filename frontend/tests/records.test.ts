@@ -5,6 +5,7 @@ vi.mock("@/lib/api-client", () => ({
     get: vi.fn(),
     post: vi.fn(),
     put: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -256,17 +257,19 @@ describe("records service", () => {
     expect(config?.signal).toBe(controller.signal);
   });
 
-  it("sends cancellation with a reason and retries AI processing", async () => {
-    const record = { id: 9, status: "CANCELED" };
+  it("sends the physical delete of a record without a body", async () => {
+    apiClientMock.delete.mockResolvedValueOnce({ data: null });
+
+    await expect(recordsService.delete(9)).resolves.toBeUndefined();
+    expect(apiClientMock.delete).toHaveBeenCalledWith("records/9");
+  });
+
+  it("retries AI processing for a record", async () => {
+    const record = { id: 9, status: "PROCESSING" };
     apiClientMock.post.mockResolvedValueOnce({ data: { data: record } });
-    apiClientMock.post.mockResolvedValueOnce({ data: { data: { ...record, status: "PROCESSING" } } });
 
-    const cancelInput = { reason: "La imagen no es legible" };
-    await expect(recordsService.cancel(9, cancelInput)).resolves.toEqual(record);
-    expect(apiClientMock.post).toHaveBeenNthCalledWith(1, "records/9/cancel", cancelInput);
-
-    await expect(recordsService.retryAiProcessing(9)).resolves.toEqual({ ...record, status: "PROCESSING" });
-    expect(apiClientMock.post).toHaveBeenNthCalledWith(2, "records/9/ai-processing/retry", {});
+    await expect(recordsService.retryAiProcessing(9)).resolves.toEqual(record);
+    expect(apiClientMock.post).toHaveBeenCalledWith("records/9/ai-processing/retry", {});
   });
 
   it("uses the authorized BFF path for the record image", () => {
@@ -274,12 +277,12 @@ describe("records service", () => {
   });
 
   it("maps forbidden actions to a permission error", async () => {
-    apiClientMock.post.mockRejectedValueOnce({
+    apiClientMock.delete.mockRejectedValueOnce({
       isAxiosError: true,
       response: { status: 403, data: { message: "Forbidden" } },
     });
 
-    await expect(recordsService.cancel(9, { reason: "No aplica" })).rejects.toMatchObject({
+    await expect(recordsService.delete(9)).rejects.toMatchObject({
       status: 403,
       message: "No tienes permiso para realizar esta acción.",
     });
@@ -346,20 +349,20 @@ describe("record action permissions", () => {
     return { status, source };
   }
 
-  it("lets an editor correct, confirm and cancel a record in review", () => {
+  it("lets an editor correct, confirm and delete a record in review", () => {
     expect(getRecordActionPermissions(record("NEEDS_REVIEW"), true)).toEqual({
       canCorrect: true,
       canConfirm: true,
-      canCancel: true,
+      canDelete: true,
       canRetryAiProcessing: false,
     });
   });
 
-  it("lets an editor retry or cancel an IMAGE record in error", () => {
+  it("lets an editor retry or delete an IMAGE record in error", () => {
     expect(getRecordActionPermissions(record("ERROR", "IMAGE"), true)).toEqual({
       canCorrect: false,
       canConfirm: false,
-      canCancel: true,
+      canDelete: true,
       canRetryAiProcessing: true,
     });
   });
@@ -368,7 +371,7 @@ describe("record action permissions", () => {
     expect(getRecordActionPermissions(record("ERROR", "MANUAL"), true)).toEqual({
       canCorrect: false,
       canConfirm: false,
-      canCancel: true,
+      canDelete: true,
       canRetryAiProcessing: false,
     });
   });
@@ -377,7 +380,7 @@ describe("record action permissions", () => {
     expect(getRecordActionPermissions(record("CONFIRMED"), true)).toEqual({
       canCorrect: true,
       canConfirm: false,
-      canCancel: false,
+      canDelete: true,
       canRetryAiProcessing: false,
     });
   });
@@ -388,18 +391,38 @@ describe("record action permissions", () => {
       expect(getRecordActionPermissions(record(status), true)).toEqual({
         canCorrect: false,
         canConfirm: false,
-        canCancel: false,
+        canDelete: false,
         canRetryAiProcessing: false,
       });
     },
   );
+
+  it.each<RecordStatus>(["NEEDS_REVIEW", "ERROR", "CONFIRMED"])(
+    "offers delete to an editor when the record is %s",
+    (status) => {
+      expect(getRecordActionPermissions(record(status), true).canDelete).toBe(true);
+    },
+  );
+
+  it.each<RecordStatus>(["PENDING", "PROCESSING"])(
+    "does not offer delete while the record is %s, even to an editor",
+    (status) => {
+      expect(getRecordActionPermissions(record(status), true).canDelete).toBe(false);
+    },
+  );
+
+  it("never offers delete to a viewer", () => {
+    for (const status of ["PENDING", "PROCESSING", "NEEDS_REVIEW", "ERROR", "CONFIRMED"] as const) {
+      expect(getRecordActionPermissions(record(status), false).canDelete).toBe(false);
+    }
+  });
 
   it("offers no mutations to a viewer in any state", () => {
     for (const status of ["PENDING", "PROCESSING", "NEEDS_REVIEW", "ERROR", "CONFIRMED", "CANCELED"] as const) {
       expect(getRecordActionPermissions(record(status), false)).toEqual({
         canCorrect: false,
         canConfirm: false,
-        canCancel: false,
+        canDelete: false,
         canRetryAiProcessing: false,
       });
     }
@@ -407,7 +430,7 @@ describe("record action permissions", () => {
     expect(getRecordActionPermissions(null, true)).toEqual({
       canCorrect: false,
       canConfirm: false,
-      canCancel: false,
+      canDelete: false,
       canRetryAiProcessing: false,
     });
   });

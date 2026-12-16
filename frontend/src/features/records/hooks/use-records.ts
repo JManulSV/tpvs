@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { reportKeys } from "@/features/reports/hooks/use-reports";
 import { recordsService } from "../services/records.service";
 import type {
-  CancelRecordInput,
   ManualRecordInput,
   RecordHistoryParams,
   RecordListParams,
@@ -108,18 +108,19 @@ export function useConfirmRecord() {
   });
 }
 
-export function useCancelRecord() {
+export function useDeleteRecord() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, input }: { id: number; input: CancelRecordInput }) =>
-      recordsService.cancel(id, input),
+    mutationFn: (id: number) => recordsService.delete(id),
     retry: false,
-    onSuccess: async (record) => {
-      queryClient.setQueryData(recordKeys.detail(record.id), record);
+    onSuccess: async (_result, id) => {
+      // The record is gone: drop its detail and history. Lists and the dashboard summary
+      // (nested under lists) and the reports, which may include a deleted CONFIRMED record, are stale.
+      queryClient.removeQueries({ queryKey: recordKeys.detail(id) });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: recordKeys.lists() }),
-        queryClient.invalidateQueries({ queryKey: recordKeys.histories(record.id) }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.all }),
       ]);
     },
   });

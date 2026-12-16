@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronLeft, Image as ImageIcon, Pencil, RefreshCw, RotateCcw } from "lucide-react";
+import { Check, ChevronLeft, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,8 @@ const actionClass = "h-11 flex-1 md:h-10 md:flex-none";
 export function RecordDetailHeader({
   confirmBlocked = false,
   isRetrying,
-  onCancel,
   onConfirm,
+  onDelete,
   onEdit,
   onRetry,
   permissions,
@@ -20,15 +20,15 @@ export function RecordDetailHeader({
 }: {
   confirmBlocked?: boolean;
   isRetrying: boolean;
-  onCancel: () => void;
   onConfirm: () => void;
+  onDelete: () => void;
   onEdit: () => void;
   onRetry: () => void;
   permissions: RecordActionPermissions;
   record: RecordListItem;
 }) {
-  const { canCancel, canConfirm, canCorrect, canRetryAiProcessing } = permissions;
-  const hasActions = canCancel || canConfirm || canCorrect || canRetryAiProcessing;
+  const { canDelete, canConfirm, canCorrect, canRetryAiProcessing } = permissions;
+  const hasActions = canDelete || canConfirm || canCorrect || canRetryAiProcessing;
   const SourceIcon = record.source === "IMAGE" ? ImageIcon : Pencil;
   const EditIcon = record.status === "CONFIRMED" ? RotateCcw : Pencil;
 
@@ -66,15 +66,15 @@ export function RecordDetailHeader({
               {isRetrying ? "Reintentando…" : "Reintentar procesamiento"}
             </Button>
           )}
-          {canCancel && (
+          {canDelete && (
             <Button
               className={`${actionClass} border-status-error text-status-error hover:bg-status-error-bg hover:text-status-error`}
-              onClick={onCancel}
+              onClick={onDelete}
               type="button"
               variant="outline"
             >
-              <Ban aria-hidden="true" />
-              Cancelar registro
+              <Trash2 aria-hidden="true" />
+              Eliminar registro
             </Button>
           )}
           {canConfirm && (
