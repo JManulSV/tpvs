@@ -79,7 +79,7 @@ services:
   tpvs-ollama-pull:
     profiles: !reset []
 
-  # The only entry point: :80 -> Next.js, :8080 (internal) -> php-fpm.
+  # The only entry point: :80 (redirect) and :443 (TLS) -> Next.js, :8080 (internal) -> php-fpm.
   tpvs-web:
     image: tpvs-web:prod
     build:
@@ -88,6 +88,11 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
+    # Certificates issued by tools/tls/generate-certs.sh. Read-only inside the container.
+    volumes:
+      - ./tls/server.crt:/etc/nginx/tls/server.crt:ro
+      - ./tls/server.key:/etc/nginx/tls/server.key:ro
     depends_on:
       tpvs-backend:
         condition: service_healthy
