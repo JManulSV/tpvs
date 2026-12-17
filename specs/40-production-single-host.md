@@ -1,6 +1,6 @@
 # SPEC 40 — Producción en una sola PC de la LAN
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 01, SPEC 02, SPEC 08, SPEC 26, SPEC 39
 > **Date:** 2026-12-16
 > **Objective:** Dejar TPVS funcionando en una PC con Ubuntu Server de la oficina, con Ollama en la misma máquina, HTTPS emitido por una CA interna, un comando para crear usuarios y una guía de despliegue que se pueda repetir.
