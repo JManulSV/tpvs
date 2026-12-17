@@ -1,4 +1,4 @@
-sud# Despliegue en la PC de la oficina
+# Despliegue en la PC de la oficina
 
 Guía para dejar TPVS funcionando en **una sola PC con Ubuntu Server** de la oficina: la aplicación, PostgreSQL y Ollama corren en la misma máquina, y las computadoras de la oficina entran por HTTPS a la IP fija de la PC.
 
@@ -17,11 +17,11 @@ Los respaldos todavía no están automatizados: ver SPEC 41 en `specs/`.
 
 ### 2.1 Docker Engine y el plugin de Compose
 
-Instalar desde el repositorio oficial de Docker, no desde el paquete `docker.io` de Ubuntu:
+Instalar desde el repositorio oficial de Docker, no desde el paquete `docker.io` de Ubuntu. El primer bloque también instala `git`, `make` y `openssl`, que se usan en el resto de la guía (Ubuntu Server no incluye `make`):
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y ca-certificates curl
+sudo apt-get install -y ca-certificates curl git make openssl
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
@@ -175,7 +175,7 @@ make prod-reset-password email=<correo>
 
 ## 8. Instalar la CA en las computadoras de la oficina
 
-Copiar `tls/ca/tpvs-ca.crt` a cada computadora que va a abrir TPVS. Es el **certificado** de la CA, no la clave: el archivo `.key` nunca sale del servidor.
+Copiar `tls/ca/tpvs-ca.crt` a cada computadora que va a abrir TPVS. Es el **certificado** de la CA (`.crt`), no la clave: el archivo `tpvs-ca.key` nunca se copia a estas computadoras.
 
 Antes de instalarlo, comprobar la huella: debe coincidir con la que mostró `make tls-certs`.
 
@@ -209,8 +209,19 @@ Firefox no usa el almacén del sistema por defecto. Para que lo use:
 
 ## 9. Actualizar la aplicación
 
+Antes de actualizar, guardar una copia de la base de datos. Las migraciones se aplican solas, y hasta que exista el SPEC 41 esta copia es la única forma de volver atrás:
+
 ```bash
 cd tpvs
+mkdir -p ~/respaldos && chmod 700 ~/respaldos
+docker compose -f compose.yaml -f compose.prod.yaml exec -T tpvs-postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > ~/respaldos/tpvs-$(date +%F-%H%M).dump
+ls -lh ~/respaldos   # el archivo nuevo no debe medir 0
+```
+
+Después, actualizar:
+
+```bash
 git pull
 make prod-up
 ```
@@ -238,7 +249,7 @@ Desde una computadora de la oficina con la CA instalada:
 ### Cambió la IP de la PC
 
 1. Actualizar la IP en netplan (paso 2.2) y en `.env`: `TPVS_HOST`, `APP_URL`, `FRONTEND_ORIGIN` y `SANCTUM_STATEFUL_DOMAINS`.
-2. Emitir el certificado nuevo y reiniciar el proxy:
+2. Volver a copiar `tpvs-ca.key` a `tls/ca/` desde la copia guardada (paso 5), emitir el certificado nuevo y reiniciar el proxy. Al terminar, borrar otra vez la clave del servidor:
 
    ```bash
    make tls-certs
@@ -250,7 +261,7 @@ Desde una computadora de la oficina con la CA instalada:
 
 ### Venció el certificado del servidor
 
-El certificado del servidor dura 825 días. Antes de que venza, emitir uno nuevo con la misma CA:
+El certificado del servidor dura 825 días. Antes de que venza, volver a copiar `tpvs-ca.key` a `tls/ca/` desde la copia guardada (paso 5), emitir uno nuevo con la misma CA y borrar otra vez la clave del servidor:
 
 ```bash
 make tls-certs
