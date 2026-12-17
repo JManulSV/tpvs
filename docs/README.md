@@ -16,6 +16,7 @@ When documentation conflicts with the code, the code is authoritative for implem
 | [`document-generation.md`](document-generation.md) | Word and Excel generation rules |
 | [`ui-ux.md`](ui-ux.md) | Screens, navigation, and role behavior |
 | [`roadmap.md`](roadmap.md) | Module status by SPEC, pending phases, definition of done |
+| [`deployment.md`](deployment.md) | Production deployment on the office PC: setup, HTTPS, first user, updates (in Spanish) |
 | [`release-checklist.md`](release-checklist.md) | Release checklist: failure and normal cases, covering tests, and release requirements |
 | [`BACKLOG.md`](BACKLOG.md) | Pending ideas that do not have a SPEC yet |
 | [`backend/README.md`](backend/README.md) | Laravel conventions, API contract, workflows, testing, operations |

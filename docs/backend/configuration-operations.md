@@ -38,15 +38,17 @@ Docker Compose 2.24.4 or newer is required (`depends_on.required: false` needs 2
 | --- | --- |
 | `compose.yaml` | Shared base: services, networks, volumes, healthchecks, and the `x-laravel-env` anchor with every Laravel runtime variable. Project name `tpvs`. |
 | `compose.override.yaml` | Development. Loaded automatically by `docker compose`: bind mounts, published ports, `dev` build targets, dev commands. |
-| `compose.prod.yaml` | Application server: `docker compose -f compose.yaml -f compose.prod.yaml …`. |
-| `compose.ai-host.yaml` | AI PC, standalone: `docker compose -f compose.ai-host.yaml …`. |
+| `compose.prod.yaml` | Production PC, Ollama included: `docker compose -f compose.yaml -f compose.prod.yaml …`. |
+| `compose.ai-host.yaml` | Ollama on a separate PC, standalone: `docker compose -f compose.ai-host.yaml …`. Not used by the current deployment. |
+| `.env.production.example` | Template for the production `.env`, with how to generate each secret. |
+| `tools/tls/generate-certs.sh` | Creates the internal CA (first time only) and issues the HTTPS certificate in `tls/`, which git ignores. |
 | `Makefile` | Shortcuts for the commands below. `make help` lists them. |
 | `backend/Dockerfile` | Targets `base`, `dev`, `prod` (php-fpm) and `web` (nginx). |
 | `frontend/Dockerfile` | Targets `deps`, `dev`, `build` and `prod` (Next.js `standalone`). |
 | `backend/docker/entrypoint-dev.sh`, `frontend/docker/entrypoint-dev.sh` | Development entrypoints: storage directories, ownership fix, lockfile-based dependency sync. |
 | `backend/docker/queue-listen.sh` | Development worker wrapper with graceful shutdown. |
 | `backend/docker/entrypoint-prod.sh` | Production entrypoint: storage directories and `php artisan optimize`. |
-| `backend/docker/nginx/default.conf` | Production nginx: `:80` → Next.js, `:8080` (internal) → php-fpm. |
+| `backend/docker/nginx/default.conf` | Production nginx: `:80` → `301` to HTTPS, `:443` (TLS) → Next.js, `:8080` (internal) → php-fpm. |
 | `docker/postgres/init/01-create-test-db.sh` | Creates `tpvs_test` the first time PostgreSQL starts with an empty volume. |
 
 ### Services
@@ -58,11 +60,11 @@ Docker Compose 2.24.4 or newer is required (`depends_on.required: false` needs 2
 | `tpvs-backend` | `artisan serve` with `PHP_CLI_SERVER_WORKERS=4`, `127.0.0.1:8000` | php-fpm `:9000`, no port | `edge`, `data`, `ai` |
 | `tpvs-queue-worker` | `queue:listen database --timeout=330` | `queue:work database --timeout=330 --max-time=3600` | `data`, `ai` |
 | `tpvs-frontend` | `next dev`, `0.0.0.0:3000` (LAN) | `node server.js`, no port | `edge` |
-| `tpvs-web` | — | nginx, `0.0.0.0:80`, the only published port | `edge` |
-| `tpvs-ollama` | profile `ai`, `127.0.0.1:${OLLAMA_PORT:-11435}` | not used (AI PC) | `ai` |
-| `tpvs-ollama-pull` | profile `ai`, one-shot `ollama pull` | not used | `ai` |
+| `tpvs-web` | — | nginx, `0.0.0.0:80` and `0.0.0.0:443`, the only published ports | `edge` |
+| `tpvs-ollama` | profile `ai`, `127.0.0.1:${OLLAMA_PORT:-11435}` | always starts, no port, `mem_limit: 8g` | `ai` |
+| `tpvs-ollama-pull` | profile `ai`, one-shot `ollama pull` | same, without the profile | `ai` |
 
-Startup order: PostgreSQL healthy → `tpvs-migrate` exits `0` → backend and worker start. Migrations no longer run in the backend entrypoint; a failed migration keeps backend and worker stopped and shows its error in `docker compose logs tpvs-migrate`. With the `ai` profile, the worker also waits for `tpvs-ollama-pull` (`required: false`, so without the profile the stack starts the same). Long-running services use `restart: unless-stopped`.
+Startup order: PostgreSQL healthy → `tpvs-migrate` exits `0` → backend and worker start. Migrations no longer run in the backend entrypoint; a failed migration keeps backend and worker stopped and shows its error in `docker compose logs tpvs-migrate`. With the `ai` profile, and always in production, the worker also waits for `tpvs-ollama-pull` (`required: false`, so development without the profile starts the same). Long-running services use `restart: unless-stopped`.
 
 Networks isolate traffic: `edge` (frontend ↔ backend, nginx), `data` (backend and worker ↔ PostgreSQL), `ai` (backend and worker ↔ Ollama). The frontend cannot resolve `tpvs-postgres` or `tpvs-ollama`.
 
@@ -98,7 +100,14 @@ Without `make`, use the equivalent commands in [make Commands](#make-commands). 
 | `make pint ARGS="…"` | Pint in the backend container | `docker compose exec -T tpvs-backend vendor/bin/pint …` |
 | `make migrate` | Run `tpvs-migrate` once | `docker compose run --rm tpvs-migrate` |
 | `make ai-pull` | Download `AI_OLLAMA_MODEL` (profile `ai`) | `docker compose --profile ai run --rm tpvs-ollama-pull` |
-| `make prod-config` | Validate and print the merged production configuration | `docker compose -f compose.yaml -f compose.prod.yaml config` |
+| `make prod-config` | Validate and print the merged production configuration (the output includes secrets) | `docker compose -f compose.yaml -f compose.prod.yaml config` |
+| `make prod-up` | Build and start production; stops first if `tls/server.crt` or `tls/server.key` is missing | `docker compose -f compose.yaml -f compose.prod.yaml up -d --build` |
+| `make prod-down` | Stop and remove the production containers; volumes are kept | `docker compose -f compose.yaml -f compose.prod.yaml down` |
+| `make prod-ps` | All production containers, including finished one-shot services | `docker compose -f compose.yaml -f compose.prod.yaml ps -a` |
+| `make prod-logs s=<service>` | Follow production logs (`tpvs-backend` by default) | `docker compose -f compose.yaml -f compose.prod.yaml logs -f --tail=100 <service>` |
+| `make prod-user` | Create an `EDITOR` or `VIEWER` account interactively | `docker compose -f compose.yaml -f compose.prod.yaml exec tpvs-backend php artisan users:create` |
+| `make prod-reset-password email=<email>` | Reset a password and close that user's sessions | `docker compose -f compose.yaml -f compose.prod.yaml exec tpvs-backend php artisan users:reset-password <email>` |
+| `make tls-certs` | Create the internal CA (first time only) and issue the certificate for `TPVS_HOST` | `sh tools/tls/generate-certs.sh` |
 
 Without `make`, never drop `-e DB_DATABASE=tpvs_test` from the test command (see [`testing.md`](testing.md)). The first `test` line only creates `tpvs_test` when it is missing; skip it once the database exists.
 
@@ -121,22 +130,30 @@ python3 tools/ai-spike/run_ollama_spike.py test-images/prueba1.jpeg \
 
 To update Ollama, change `OLLAMA_IMAGE_TAG` deliberately and test an extraction. To free the model storage (several gigabytes), stop the profile and run `docker volume rm tpvs_tpvs-ollama-data`.
 
-### Production (application server)
+### Production (single PC, SPEC 40)
+
+One Ubuntu Server PC on the office LAN runs the whole stack, Ollama included. The step-by-step procedure (PC setup, `.env`, certificates, first user, installing the CA, updates) is in [`../deployment.md`](../deployment.md), in Spanish.
 
 ```bash
-make prod-config        # validate first
-docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+make tls-certs          # first time, or to renew the certificate
+make prod-config        # validate
+make prod-up
+make prod-user          # first EDITOR; the database starts without users
 ```
 
 - Images are named `tpvs-backend:prod`, `tpvs-frontend:prod` and `tpvs-web:prod`, so they never overwrite the development builds.
 - Code is baked into the images; there are no bind mounts. The backend runs `composer install --no-dev`, `php.ini-production`, OPcache with `validate_timestamps=0` (rebuild the image to deploy new code), and `php artisan optimize` on start.
-- `APP_ENV=production` and `APP_DEBUG=false` are fixed in `compose.prod.yaml`; no `.env` value can enable debug mode. `AI_OLLAMA_URL` is required (`http://<ai-pc-ip>:11434`).
-- `tpvs-web` (nginx) is the only entry point and the only published port (80): `:80` proxies to Next.js, and `:8080`, internal only, serves Laravel through php-fpm. The BFF uses `LARAVEL_API_URL=http://tpvs-web:8080`. HTTPS will be added in nginx with the LAN deployment (roadmap 8.18).
+- `APP_ENV=production` and `APP_DEBUG=false` are fixed in `compose.prod.yaml`; no `.env` value can enable debug mode.
+- **Ollama** runs in the same stack: `tpvs-ollama` and `tpvs-ollama-pull` start without a profile, publish no port, and are only on the `ai` network. `AI_OLLAMA_URL` is optional and defaults to `http://tpvs-ollama:11434`.
+- `tpvs-web` (nginx) is the only entry point and the only service with published ports (80 and 443): `:80` answers `301` to HTTPS, `:443` terminates TLS and proxies to Next.js, and `:8080`, internal only, serves Laravel through php-fpm. The BFF uses `LARAVEL_API_URL=http://tpvs-web:8080`.
+- **HTTPS is required to sign in**: the session cookie is `Secure` (`SESSION_SECURE_COOKIE`). `tls/server.crt` and `tls/server.key` are mounted read-only. The internal CA signs the certificate (825 days, valid only for the IP in `TPVS_HOST`), and every office computer must trust `tls/ca/tpvs-ca.crt`. Keep `tls/ca/tpvs-ca.key` off the server; it is needed again to renew. Restart `tpvs-web` after issuing a certificate.
+- Every PC that runs `make tls-certs` creates its own CA with the same name (`TPVS CA interna`); compare fingerprints, not names.
 - The worker runs `queue:work --max-time=3600` and restarts every hour through `restart: unless-stopped`.
-- **Login does not work over plain HTTP in production**: the session cookie is `Secure` (`SESSION_SECURE_COOKIE`). Until HTTPS arrives, verify only the login page, `/up`, and the healthchecks.
-- Production and development share the project name and volumes: stop one before starting the other on the same machine.
+- Production and development share the project name and volumes: stop one before starting the other on the same machine. Never run `make up` or `make test` on the production PC.
 
-### AI PC
+### Ollama on a Separate PC (not used)
+
+The current deployment does not use this file; it is kept in case Ollama moves to another machine.
 
 ```bash
 docker compose -f compose.ai-host.yaml up -d
@@ -181,11 +198,11 @@ The implemented AI pipeline requires the asynchronous database queue and persist
 
 ### Asynchronous AI Extraction (SPEC 08)
 
-The production integration is configured in Laravel/worker environment only; never pass the Ollama host to Next.js or expose it to browsers. In development the optional `ai` profile starts `tpvs-ollama` on the `ai` network; in production Ollama runs on the AI PC (see [Docker Setup](#docker-setup-spec-26)).
+The production integration is configured in Laravel/worker environment only; never pass the Ollama host to Next.js or expose it to browsers. In development the optional `ai` profile starts `tpvs-ollama` on the `ai` network; in production it always starts in the same stack (see [Production](#production-single-pc-spec-40)).
 
 | Variable | Purpose | Initial value / rule |
 | --- | --- | --- |
-| `AI_OLLAMA_URL` | Ollama host reachable from Laravel and its queue worker. | `http://tpvs-ollama:11434` in development; `http://<ai-pc-ip>:11434` in production (required). Backend/worker only. |
+| `AI_OLLAMA_URL` | Ollama host reachable from Laravel and its queue worker. | `http://tpvs-ollama:11434` in development and production (the production default; leave it unset). Backend/worker only. |
 | `AI_OLLAMA_MODEL` | Vision model sent to Ollama. | `qwen2.5vl:3b`, the candidate selected by SPEC 06; override by environment. |
 | `AI_OLLAMA_TIMEOUT` | Provider HTTP request timeout in seconds. | `300` maximum initial value. |
 | `DB_QUEUE_RETRY_AFTER` | Database queue visibility timeout in seconds. | `360`, greater than the worker timeout. |

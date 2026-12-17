@@ -341,3 +341,30 @@ No finding was added to the backlog. No finding blocks the journey.
 **Checks:** `make test` passed (602 tests, 3246 assertions) against `tpvs_test`. Pint passed on the seven changed PHP files. `npm test` passed (25 files, 375 tests); `npm run lint`, `npx tsc --noEmit`, and `npm run build` passed.
 
 **Not checked in the browser:** the Spanish confirmation text on screen after the change (covered by `tests/record-blocked-messages.test.ts`). The `VIEWER` checks of SPEC 39 are covered by `ViewerAuthorizationMatrixTest`, not by the checkpoint. The release checklist rows are in `docs/release-checklist.md`.
+
+## Production deployment (SPEC 40)
+
+**Production checkpoint (2026-12-17).** Manual run, not Playwright. The production stack ran on the office PC (Ubuntu Server 26.04, 8 CPU threads, 14 GiB of RAM, no GPU) with a clean database, following `docs/deployment.md`. The user drove the browser from another office computer (Windows) as `EDITOR` over `https://<TPVS_HOST>`. The server side was checked through the nginx, worker and Laravel logs and the database. Times are UTC.
+
+| Step | Result |
+| --- | --- |
+| Start | `make prod-up` finished; every healthcheck `healthy`, `tpvs-migrate` and `tpvs-ollama-pull` exited `0`, `nginx -t` passed, only 80 and 443 published |
+| HTTPS | `http://<TPVS_HOST>/login` returned `301` to `https://`. After installing the right CA (finding 1), Firefox, Edge and Chrome opened without a warning (reported by the user) |
+| Login and company | Sign-in `200` (18:48), company `Empresa de prueba` created `201` |
+| Image 1 | `POST /api/records/from-image` `202`; extraction finished in 2 min 2 s |
+| Review and confirm | Edit `200`, confirm `200` |
+| Delivery and Word | Delivery saved `200`, Word downloaded `200` |
+| Reports and Excel | Reports loaded `200`, Excel downloaded `200` (18:56) |
+| Cleanup | Company deleted from the UI `204`, with its record, delivery, image and history; no file left in private storage |
+| Image 2, after restarting `tpvs-queue-worker` | `NEEDS_REVIEW`; extraction finished in 1 min 35 s with the Ollama of the same stack |
+
+**Findings**, all corrected in `docs/deployment.md`:
+
+1. **Certificate warning in every browser.** The server certificate was valid, but Windows reported `PartialChain`: the `TPVS CA interna` it trusted was not the one that signed it. Each PC that runs `make tls-certs` creates a CA with the same name; the installed one probably came from the local test on the development PC. Copying the CA from the production PC and installing it with `certutil` fixed it. The guide now compares fingerprints and warns about the repeated name.
+2. **`make` was missing.** Ubuntu Server does not include it; the guide now installs it with `git` and `openssl`.
+3. **No manual backup before updating.** The guide now includes the `pg_dump` that SPEC 40 requires until SPEC 41.
+4. **Renewing after removing the CA key.** The guide now says to copy `tpvs-ca.key` back before issuing a certificate, and no longer contradicts itself about the key leaving the server.
+
+**Also checked:** running `generate-certs.sh` twice in a temporary folder kept the CA and issued a new server certificate; `laravel.log` had no mention of a password.
+
+**Not checked in this run:** `users:reset-password` in production, installing the CA on an Ubuntu computer, and the backend and frontend test suites, which must run on the development PC because the development stack shares containers and volumes with production.

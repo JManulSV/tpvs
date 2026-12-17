@@ -27,8 +27,8 @@ The database is the source of truth. AI proposes data, the backend validates it,
 ├── specs/         SPECs that define each module
 ├── compose.yaml            Shared Docker Compose base
 ├── compose.override.yaml   Development (loaded automatically)
-├── compose.prod.yaml       Application server
-├── compose.ai-host.yaml    AI PC (Ollama only)
+├── compose.prod.yaml       Production PC (Ollama included)
+├── compose.ai-host.yaml    Ollama on a separate PC (not used)
 └── Makefile                Shortcuts: make help
 ```
 
@@ -49,9 +49,9 @@ TPVS uses a modular monolith for the MVP:
 | Database | PostgreSQL | Source of truth for users, companies, records, deliveries, and history |
 | Queue | Laravel queue worker | Asynchronous AI processing and future long-running work |
 | File storage | Private local filesystem | Original supplier images and application-managed files |
-| AI host | Ollama with a vision model | Local image interpretation over the office LAN |
+| AI host | Ollama with a vision model | Local image interpretation, on the same PC |
 
-Docker Compose starts the frontend, backend, PostgreSQL, a one-shot migration service, and the database queue worker used by the asynchronous AI pipeline. Ollama runs only with the optional `ai` profile in development; in production it runs on the AI PC (`compose.ai-host.yaml`). Files, networks, and production use are described in [`docs/backend/configuration-operations.md`](docs/backend/configuration-operations.md#docker-setup-spec-26).
+Docker Compose starts the frontend, backend, PostgreSQL, a one-shot migration service, and the database queue worker used by the asynchronous AI pipeline. Ollama runs only with the optional `ai` profile in development; in production it always runs in the same stack (see [`docs/deployment.md`](docs/deployment.md)). Files, networks, and production use are described in [`docs/backend/configuration-operations.md`](docs/backend/configuration-operations.md#docker-setup-spec-26).
 
 ## Prerequisites
 
@@ -256,11 +256,11 @@ Release testing scenarios are listed in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Office-LAN Deployment Requirements
 
-The intended deployment separates application and AI responsibilities:
+A single PC on the office LAN runs the whole application (see [`docs/deployment.md`](docs/deployment.md)):
 
-- The application server hosts Next.js, Laravel, PostgreSQL, the queue worker, and private storage.
-- The AI PC hosts Ollama and the selected vision model.
-- Laravel communicates with Ollama over the office LAN.
+- The production PC hosts Next.js, Laravel, PostgreSQL, the queue worker, and private storage.
+- The same PC hosts Ollama and the selected vision model.
+- Laravel communicates with Ollama over an internal Docker network; Ollama publishes no port.
 - Users access the frontend from another office workstation.
 - Browser clients do not call PostgreSQL, private storage, or Ollama directly.
 - Authentication, role authorization, upload validation, and session expiration must be enabled before operational use.
