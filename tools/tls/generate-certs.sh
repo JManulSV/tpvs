@@ -57,9 +57,9 @@ elif [ -e "$CA_KEY" ] || [ -e "$CA_CRT" ]; then
     die "only one of tls/ca/tpvs-ca.key and tls/ca/tpvs-ca.crt exists. Restore the missing file, or remove both to create a new CA."
 else
     echo "Creating the internal CA (valid 10 years)..."
-    openssl req -x509 -new -nodes -newkey rsa:2048 -sha256 -days 3650 \
+    openssl req -x509 -new -nodes -newkey rsa:4096 -sha256 -days 3650 \
         -keyout "$CA_KEY" -out "$CA_CRT" \
-        -subj "/CN=TPVS Internal CA" \
+        -subj "/CN=TPVS CA interna" \
         -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
         -addext "keyUsage=critical,keyCertSign,cRLSign"
 fi

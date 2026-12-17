@@ -10,9 +10,10 @@ TEST_DB      := tpvs_test
 
 s    ?= tpvs-backend
 ARGS ?=
+email ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help up up-ai down ps logs shell test pint migrate ai-pull prod-config
+.PHONY: help up up-ai down ps logs shell test pint migrate ai-pull prod-config prod-up prod-down prod-ps prod-logs prod-user prod-reset-password tls-certs
 
 help: ## List the available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -50,3 +51,27 @@ ai-pull: ## Download the configured Ollama model (ai profile)
 
 prod-config: ## Validate and print the merged production configuration
 	$(COMPOSE_PROD) config
+
+prod-up: ## Build and start the production stack (needs tls/ from make tls-certs)
+	@test -f tls/server.crt && test -f tls/server.key || { echo "Missing tls/server.crt or tls/server.key. Run: make tls-certs"; exit 1; }
+	$(COMPOSE_PROD) up -d --build
+
+prod-down: ## Stop and remove the production containers (volumes are kept)
+	$(COMPOSE_PROD) down
+
+prod-ps: ## Show every production container, including finished one-shot services
+	$(COMPOSE_PROD) ps -a
+
+prod-logs: ## Follow the logs of a production service (s=tpvs-backend by default)
+	$(COMPOSE_PROD) logs -f --tail=100 $(s)
+
+prod-user: ## Create an EDITOR or VIEWER account, asking for the data interactively
+	$(COMPOSE_PROD) exec tpvs-backend php artisan users:create
+
+prod-reset-password: ## Reset a user's password and close their sessions (email=<correo>)
+	@test -n "$(email)" || { echo "Usage: make prod-reset-password email=<correo>"; exit 1; }
+	$(COMPOSE_PROD) exec tpvs-backend php artisan users:reset-password "$(email)"
+
+tls-certs: ## Create the internal CA (first time only) and the HTTPS certificate for TPVS_HOST
+	sh tools/tls/generate-certs.sh
+
