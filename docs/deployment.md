@@ -4,7 +4,7 @@ Guía para dejar TPVS funcionando en **una sola PC con Ubuntu Server** de la ofi
 
 Los comandos se ejecutan en la PC de producción, salvo que se indique otra cosa. Cada paso se puede repetir.
 
-Los respaldos todavía no están automatizados: ver SPEC 41 en `specs/`.
+Los respaldos todavía no están automatizados: están previstos como SPEC 41 (ver [`BACKLOG.md`](BACKLOG.md)). Mientras tanto, hacer la copia manual del paso 9 antes de cada actualización.
 
 ## 1. Requisitos
 
@@ -177,18 +177,40 @@ make prod-reset-password email=<correo>
 
 Copiar `tls/ca/tpvs-ca.crt` a cada computadora que va a abrir TPVS. Es el **certificado** de la CA (`.crt`), no la clave: el archivo `tpvs-ca.key` nunca se copia a estas computadoras.
 
-Antes de instalarlo, comprobar la huella: debe coincidir con la que mostró `make tls-certs`.
+**Usar siempre el archivo de la PC de producción.** Cada PC donde se ejecuta `make tls-certs` crea su propia CA, y todas se llaman **TPVS CA interna**. Si se instala la de la PC de desarrollo, aparece en la lista con el nombre correcto, pero el navegador sigue mostrando el aviso. Solo la huella las distingue.
+
+Consultar la huella de la CA en la PC de producción:
 
 ```bash
-openssl x509 -in tpvs-ca.crt -noout -fingerprint -sha256
+openssl x509 -in tls/ca/tpvs-ca.crt -noout -fingerprint -sha256   # la misma que mostró make tls-certs
+openssl x509 -in tls/ca/tpvs-ca.crt -noout -fingerprint -sha1     # la que muestra Windows
 ```
 
 ### 8.1 Windows
 
-1. Presionar `Win + R`, escribir `certlm.msc` y abrir **Certificados – Equipo local**.
-2. Expandir **Entidades de certificación raíz de confianza** → **Certificados**.
-3. Clic derecho en **Certificados** → **Todas las tareas** → **Importar**.
-4. Elegir `tpvs-ca.crt`, dejar la opción por defecto y terminar. Confirmar que aparezca **TPVS CA interna**.
+Abrir PowerShell **como administrador**.
+
+1. Copiar la CA desde la PC de producción (o desde una memoria USB), cambiando `<usuario>`, `<TPVS_HOST>` y la ruta del repositorio:
+
+   ```powershell
+   scp <usuario>@<TPVS_HOST>:<ruta-del-repositorio>/tls/ca/tpvs-ca.crt "$HOME\Downloads\tpvs-ca.crt"
+   ```
+
+2. Comprobar la huella. Debe ser igual a la SHA-1 de la PC de producción (Windows la muestra sin los dos puntos):
+
+   ```powershell
+   (Get-PfxCertificate "$HOME\Downloads\tpvs-ca.crt").Thumbprint
+   ```
+
+3. Instalarla en **Entidades de certificación raíz de confianza** del equipo:
+
+   ```powershell
+   certutil -addstore -f Root "$HOME\Downloads\tpvs-ca.crt"
+   ```
+
+4. Cerrar todas las ventanas de los navegadores y abrir `https://<TPVS_HOST>`.
+
+También se puede instalar sin comandos: `Win + R` → `certlm.msc` → **Entidades de certificación raíz de confianza** → clic derecho en **Certificados** → **Todas las tareas** → **Importar**. No instalarla con doble clic en el archivo: Windows puede guardarla en otro almacén.
 
 Chrome y Edge usan este almacén. Firefox puede necesitar la opción `security.enterprise_roots.enabled` (ver 8.2) si sigue mostrando el aviso.
 
@@ -276,7 +298,7 @@ Hay que crear una CA nueva, emitir el certificado del servidor con ella e instal
 
 ## Solución de problemas
 
-- **El navegador muestra aviso de certificado:** la CA no está instalada en esa computadora, o la IP de la URL no coincide con la del certificado. Comprobar la huella (paso 8) y la barra de direcciones.
+- **El navegador muestra aviso de certificado:** la CA no está instalada en esa computadora, la instalada es de otra PC (todas se llaman igual), o la IP de la URL no coincide con la del certificado. Comprobar la huella (paso 8) y la barra de direcciones.
 - **`make prod-up` dice que faltan `tls/server.crt` o `tls/server.key`:** ejecutar `make tls-certs`.
 - **La base no acepta la contraseña nueva de `DB_PASSWORD`:** ver el paso 4. El volumen conserva la contraseña con la que se creó.
 - **Los registros de imagen se quedan en `PENDING`:** revisar `make prod-logs s=tpvs-queue-worker` y que `tpvs-ollama` esté `healthy`.

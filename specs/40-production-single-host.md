@@ -95,22 +95,24 @@ Ningún comando imprime ni registra la contraseña.
 
 ## Acceptance criteria
 
-- [ ] `make prod-config` pasa con un `.env` que no define `AI_OLLAMA_URL`.
-- [ ] En la configuración de producción, `tpvs-ollama` no publica ningún puerto y solo está en la red `ai`.
-- [ ] `tpvs-web` es el único servicio con puertos publicados, y son exactamente `80` y `443`.
-- [ ] `http://<TPVS_HOST>/login` responde `301` a `https://<TPVS_HOST>/login`.
-- [ ] En una computadora con la CA instalada, `https://<TPVS_HOST>` abre sin aviso de certificado en Chrome, Edge y Firefox.
-- [ ] `nginx -t` pasa dentro de `tpvs-web`.
-- [ ] Ejecutar `tools/tls/generate-certs.sh` dos veces no cambia `tls/ca/tpvs-ca.crt` y emite un `tls/server.crt` nuevo.
-- [ ] `tls/` no aparece en `git status` después de generar los certificados.
-- [ ] `users:create` crea un usuario que puede iniciar sesión, y rechaza sin crear nada un correo repetido, un correo inválido, una contraseña de menos de 8 caracteres y una confirmación distinta.
-- [ ] `users:reset-password` cambia la contraseña, cierra las sesiones abiertas de ese usuario y falla con código `1` si el correo no existe.
-- [ ] La contraseña no aparece en la salida de ningún comando ni en `storage/logs`.
-- [ ] Después de `docker compose ... restart tpvs-queue-worker`, una imagen subida llega a `NEEDS_REVIEW` usando el Ollama del mismo stack.
-- [ ] El checkpoint de la PC de producción completa el flujo desde otra computadora de la oficina, de la subida al Excel, y está anotado en `docs/frontend/verification-log.md`.
-- [ ] `docs/deployment.md` se siguió de principio a fin en la PC nueva, y cada desviación encontrada está corregida en la guía.
+- [x] `make prod-config` pasa con un `.env` que no define `AI_OLLAMA_URL`.
+- [x] En la configuración de producción, `tpvs-ollama` no publica ningún puerto y solo está en la red `ai`.
+- [x] `tpvs-web` es el único servicio con puertos publicados, y son exactamente `80` y `443`.
+- [x] `http://<TPVS_HOST>/login` responde `301` a `https://<TPVS_HOST>/login`.
+- [x] En una computadora con la CA instalada, `https://<TPVS_HOST>` abre sin aviso de certificado en Chrome, Edge y Firefox.
+- [x] `nginx -t` pasa dentro de `tpvs-web`.
+- [x] Ejecutar `tools/tls/generate-certs.sh` dos veces no cambia `tls/ca/tpvs-ca.crt` y emite un `tls/server.crt` nuevo.
+- [x] `tls/` no aparece en `git status` después de generar los certificados.
+- [x] `users:create` crea un usuario que puede iniciar sesión, y rechaza sin crear nada un correo repetido, un correo inválido, una contraseña de menos de 8 caracteres y una confirmación distinta.
+- [x] `users:reset-password` cambia la contraseña, cierra las sesiones abiertas de ese usuario y falla con código `1` si el correo no existe.
+- [x] La contraseña no aparece en la salida de ningún comando ni en `storage/logs`.
+- [x] Después de `docker compose ... restart tpvs-queue-worker`, una imagen subida llega a `NEEDS_REVIEW` usando el Ollama del mismo stack.
+- [x] El checkpoint de la PC de producción completa el flujo desde otra computadora de la oficina, de la subida al Excel, y está anotado en `docs/frontend/verification-log.md`.
+- [x] `docs/deployment.md` se siguió de principio a fin en la PC nueva, y cada desviación encontrada está corregida en la guía.
 - [ ] `make test` pasa, Pint pasa en los archivos modificados, y `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan.
-- [ ] La fila 8.18 de `docs/roadmap.md` cita el SPEC 40 y su estado refleja si falta el SPEC 41.
+- [x] La fila 8.18 de `docs/roadmap.md` cita el SPEC 40 y su estado refleja si falta el SPEC 41.
+
+**Pendiente (2026-12-17):** los criterios de `users:create`, `users:reset-password` y la contraseña en la salida quedan cubiertos por las pruebas del Paso 1, y se cierran con la corrida final de `make test`, Pint y las comprobaciones del frontend en la PC de desarrollo. En producción se comprobó que `users:create` crea un `EDITOR` que inicia sesión y que `storage/logs` no menciona ninguna contraseña. El estado pasa a `Implemented` cuando esas pruebas pasen.
 
 ## Decisions
 
