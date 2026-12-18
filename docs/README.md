@@ -18,6 +18,7 @@ When documentation conflicts with the code, the code is authoritative for implem
 | [`roadmap.md`](roadmap.md) | Module status by SPEC, pending phases, definition of done |
 | [`deployment.md`](deployment.md) | Production deployment on the office PC: setup, HTTPS, first user, updates (in Spanish) |
 | [`release-checklist.md`](release-checklist.md) | Release checklist: failure and normal cases, covering tests, and release requirements |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | Versions (SemVer, `vX.Y.Z` tags) and what each one contains; how to publish one is in `release-checklist.md` |
 | [`BACKLOG.md`](BACKLOG.md) | Pending ideas that do not have a SPEC yet |
 | [`backend/README.md`](backend/README.md) | Laravel conventions, API contract, workflows, testing, operations |
 | [`frontend/README.md`](frontend/README.md) | Next.js conventions, UI, testing, and feature guides |

@@ -56,3 +56,21 @@ SHA-256 de referencia: `0b6e07230890b9b2a3e0633db9fcfeeb225001fbe45a370c94696fde
 2. Ejecutar las pruebas de cada caso con el comando de la sección «Requisitos» (`make test`); las pruebas citadas deben estar en verde.
 3. Para N1, N2, N3, F1 y F3, levantar `make up-ai` sobre una base con respaldo previo y seguir el checkpoint del SPEC 39 (paso 4).
 4. Anotar la fecha y el commit en la cabecera y la columna «Resultado».
+
+## Publicar una versión
+
+Versionado [SemVer](https://semver.org/lang/es/); el criterio está en [`CHANGELOG.md`](../CHANGELOG.md). En la PC de desarrollo, con `main` al día y las comprobaciones de `CLAUDE.md` en verde:
+
+1. Elegir el número (`X.Y.Z`) y escribirlo en `VERSION` y en `frontend/package.json` (`cd frontend && npm version X.Y.Z --no-git-tag-version`, que también actualiza `package-lock.json`).
+2. En `CHANGELOG.md`, pasar lo de «Unreleased» a una sección `[X.Y.Z] — AAAA-MM-DD` y actualizar los enlaces del final.
+3. Hacer commit en `main`: `chore: release vX.Y.Z`.
+4. Crear el tag anotado y subirlo:
+
+   ```bash
+   git tag -a vX.Y.Z -m "TPVS vX.Y.Z"
+   git push origin main vX.Y.Z
+   ```
+
+5. Desplegar en producción ese tag: [`deployment.md`, paso 9](deployment.md#9-actualizar-la-aplicación).
+
+Un tag publicado no se mueve ni se borra. Si una versión sale mal, se corrige en una versión nueva (`X.Y.Z+1`).

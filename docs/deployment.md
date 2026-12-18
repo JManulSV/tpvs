@@ -94,6 +94,7 @@ El puerto 11434 de Ollama no se abre: Ollama solo está disponible dentro de Doc
 ```bash
 git clone https://github.com/JManulSV/tpvs.git
 cd tpvs
+git checkout v1.0.0      # la versión a instalar; producción usa tags, no main
 ```
 
 ## 4. Crear el `.env` de producción
@@ -241,14 +242,20 @@ docker compose -f compose.yaml -f compose.prod.yaml exec -T tpvs-postgres \
 ls -lh ~/respaldos   # el archivo nuevo no debe medir 0
 ```
 
-Después, actualizar:
+Después, actualizar a la versión publicada (un tag `vX.Y.Z`, ver [`CHANGELOG.md`](../CHANGELOG.md)), no a la punta de `main`:
 
 ```bash
-git pull
+git fetch --tags
+git checkout vX.Y.Z      # por ejemplo, v1.0.0
+cat VERSION              # debe coincidir con el tag
 make prod-up
 ```
 
 `make prod-up` reconstruye las imágenes que cambiaron. `tpvs-migrate` aplica las migraciones nuevas antes de que arranque el backend. Revisar después con `make prod-ps`.
+
+Git avisa de *detached HEAD* tras el `checkout` de un tag: es lo esperado, la PC de producción no hace commits.
+
+Para volver a la versión anterior: restaurar la copia de la base hecha antes de actualizar (las migraciones nuevas pueden haber cambiado el esquema), hacer `git checkout` del tag anterior y `make prod-up`.
 
 ## 10. Verificar
 
