@@ -128,7 +128,7 @@ When the content is ready (either because you had everything, or because all sec
    AutoCreateBranch: true
    ```
 
-8. **Update the backlog.** If the feature came from an entry in `docs/BACKLOG.md` (see Phase 1), move that entry to the «Convertido a SPEC» section, mark it `[x]`, and append `→ SPEC NN`. Do not touch other entries.
+8. **Update the backlog.** If the feature came from an entry in `docs/BACKLOG.md` (see Phase 1), move that entry to the «Converted to SPEC» section, mark it `[x]`, and append `→ SPEC NN`. Do not touch other entries.
 
 9. Confirm to the user:
    - Path of the created file.
