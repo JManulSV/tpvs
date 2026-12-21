@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CompanyController;
+use App\Http\Controllers\Api\CompanyReceiverController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeliveryController;
 use App\Http\Controllers\Api\DeliveryDocumentController;
@@ -36,6 +37,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('/companies/{company}', [CompanyController::class, 'update']);
     Route::delete('/companies/{company}', [CompanyController::class, 'destroy']);
     Route::get('/companies/{company}/deletion-impact', [CompanyController::class, 'deletionImpact']);
+    Route::get('/companies/{company}/receivers', [CompanyReceiverController::class, 'index']);
 
     Route::get('/records', [RecordController::class, 'index']);
     Route::post('/records', [RecordController::class, 'store']);

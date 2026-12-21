@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AiProcessing;
 use App\Models\Company;
+use App\Models\CompanyReceiver;
 use App\Models\Delivery;
 use App\Models\DeliveryCashDenomination;
 use App\Models\HistoryChange;
@@ -14,6 +15,7 @@ use App\Models\RecordDetail;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -128,6 +130,50 @@ class DatabaseSchemaTest extends TestCase
         $this->expectException(QueryException::class);
 
         $event->record->delete();
+    }
+
+    public function test_company_receivers_have_the_expected_indexes(): void
+    {
+        $indexes = collect(Schema::getIndexes('company_receivers'))->keyBy('name');
+
+        $this->assertTrue($indexes['company_receivers_company_normalized_name_unique']['unique']);
+        $this->assertTrue($indexes['company_receivers_one_default_per_company']['unique']);
+        $this->assertSame(['company_id'], $indexes['company_receivers_one_default_per_company']['columns']);
+    }
+
+    public function test_company_receiver_name_cannot_be_blank(): void
+    {
+        $company = Company::factory()->create();
+
+        $this->expectException(QueryException::class);
+
+        DB::table('company_receivers')->insert([
+            'company_id' => $company->id,
+            'name' => '   ',
+            'is_default' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function test_a_company_can_have_only_one_default_receiver(): void
+    {
+        $company = Company::factory()->create();
+        CompanyReceiver::factory()->for($company)->create(['is_default' => true]);
+
+        $this->expectException(QueryException::class);
+
+        CompanyReceiver::factory()->for($company)->create(['is_default' => true]);
+    }
+
+    public function test_company_receiver_names_are_unique_per_company_ignoring_case_and_spaces(): void
+    {
+        $company = Company::factory()->create();
+        CompanyReceiver::factory()->for($company)->create(['name' => 'Ana López']);
+
+        $this->expectException(QueryException::class);
+
+        CompanyReceiver::factory()->for($company)->create(['name' => '  ana lópez ']);
     }
 
     public function test_a_record_cannot_have_more_than_one_active_image(): void
