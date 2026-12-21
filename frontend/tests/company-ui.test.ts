@@ -39,6 +39,7 @@ const impact: CompanyDeletionImpact = {
   deliveries_count: 2,
   images_count: 4,
   history_events_count: 17,
+  receivers_count: 2,
 };
 
 const actions = { onEdit: () => undefined, onDelete: () => undefined };

@@ -23,6 +23,7 @@ export type CompanyDeletionImpact = {
   deliveries_count: number;
   images_count: number;
   history_events_count: number;
+  receivers_count: number;
 };
 
 export type CompanyDeletionImpactResponse = {
@@ -61,6 +62,30 @@ export type CompanyListResponse = {
 
 export type CompanyResponse = {
   data: CompanyDetail;
+};
+
+/** A person who receives deliveries for one company (SPEC 41). */
+export type CompanyReceiver = {
+  id: number;
+  company_id: number;
+  name: string;
+  is_default: boolean;
+  /** Creation instant in ISO 8601 (UTC). */
+  created_at: string;
+};
+
+export type CompanyReceiversResponse = {
+  data: CompanyReceiver[];
+};
+
+export type CompanyReceiverResponse = {
+  data: CompanyReceiver;
+};
+
+export type CompanyReceiverInput = {
+  name: string;
+  /** Omit on update to keep the current default. */
+  is_default?: boolean;
 };
 
 export type CompanyValidationErrors = Record<string, string[]>;

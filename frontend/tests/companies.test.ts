@@ -205,6 +205,7 @@ describe("companies service: update and delete", () => {
       deliveries_count: 2,
       images_count: 4,
       history_events_count: 17,
+      receivers_count: 2,
     };
     apiClientMock.get.mockResolvedValueOnce({ data: { data: impact } });
 
