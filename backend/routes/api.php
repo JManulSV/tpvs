@@ -38,6 +38,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('/companies/{company}', [CompanyController::class, 'destroy']);
     Route::get('/companies/{company}/deletion-impact', [CompanyController::class, 'deletionImpact']);
     Route::get('/companies/{company}/receivers', [CompanyReceiverController::class, 'index']);
+    Route::post('/companies/{company}/receivers', [CompanyReceiverController::class, 'store']);
+    Route::put('/companies/{company}/receivers/{receiver}', [CompanyReceiverController::class, 'update'])->scopeBindings();
+    Route::delete('/companies/{company}/receivers/{receiver}', [CompanyReceiverController::class, 'destroy'])->scopeBindings();
 
     Route::get('/records', [RecordController::class, 'index']);
     Route::post('/records', [RecordController::class, 'store']);
