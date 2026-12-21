@@ -3,6 +3,7 @@
 namespace App\Domain\Companies;
 
 use App\Models\Company;
+use App\Models\CompanyReceiver;
 use App\Models\Delivery;
 use App\Models\HistoryEvent;
 use App\Models\Image;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 class CompanyDeletionImpact
 {
     /**
-     * @return array{records_total: int, records_by_status: array<string, int>, deliveries_count: int, images_count: int, history_events_count: int}
+     * @return array{records_total: int, records_by_status: array<string, int>, deliveries_count: int, images_count: int, history_events_count: int, receivers_count: int}
      */
     public function forCompany(Company $company): array
     {
@@ -37,6 +38,7 @@ class CompanyDeletionImpact
             'deliveries_count' => $this->countWhereRecordIn(Delivery::query(), $recordIds),
             'images_count' => $this->countWhereRecordIn(Image::query(), $recordIds),
             'history_events_count' => $this->countWhereRecordIn(HistoryEvent::query(), $recordIds),
+            'receivers_count' => CompanyReceiver::query()->where('company_id', $company->getKey())->count(),
         ];
     }
 

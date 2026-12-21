@@ -6,6 +6,7 @@ use App\Enums\AiProcessingStatus;
 use App\Enums\HistoryAction;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
+use App\Models\CompanyReceiver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
@@ -66,6 +67,9 @@ class EndToEndJourneyTest extends TestCase
         $companyId = $this->postJson('/api/companies', ['name' => self::COMPANY])
             ->assertCreated()
             ->json('data.id');
+
+        // SPEC 41: the delivery's received_by_name must be one of the company's receivers.
+        CompanyReceiver::factory()->create(['company_id' => $companyId, 'name' => 'Juan Perez']);
 
         // 2. Upload: the sync queue runs ProcessImageJob, which calls Ollama once.
         $recordId = $this->post('/api/records/from-image', ['image' => $this->pngUpload()], ['Accept' => 'application/json'])

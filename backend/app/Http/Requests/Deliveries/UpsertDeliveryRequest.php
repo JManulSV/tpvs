@@ -3,6 +3,10 @@
 namespace App\Http\Requests\Deliveries;
 
 use App\Domain\Deliveries\DeliveryInputNormalizer;
+use App\Models\CompanyReceiver;
+use App\Models\Delivery;
+use App\Models\Record;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +39,7 @@ class UpsertDeliveryRequest extends FormRequest
         return [
             'delivery_date' => ['required', 'date'],
             'delivered_by_name' => ['required', 'string', 'max:255'],
-            'received_by_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'received_by_name' => ['sometimes', 'nullable', 'string', 'max:255', $this->receivedByNameMustBeKnown()],
             'requested_cash_amount' => ['required', 'string', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/'],
             'cash_commission_percentage' => ['required', 'string', 'regex:/^\d{1,3}(?:\.\d{1,2})?$/', 'numeric', 'between:0,100'],
             'denominations' => ['present', 'array'],
@@ -53,6 +57,29 @@ class UpsertDeliveryRequest extends FormRequest
             'total' => ['prohibited'],
             'cash_total' => ['prohibited'],
         ];
+    }
+
+    /**
+     * The saved value on a prepared delivery is kept even if it is no longer in the catalog
+     * (SPEC 41). Anything else must be a receiver of the record's company.
+     */
+    public function validated($key = null, $default = null): mixed
+    {
+        $validated = parent::validated($key, $default);
+
+        if ($key !== null || ! is_array($validated) || ($validated['received_by_name'] ?? null) === null) {
+            return $validated;
+        }
+
+        if ($validated['received_by_name'] === $this->savedReceivedByName()) {
+            return $validated;
+        }
+
+        // Store the spelling of the catalog, not the typed one.
+        $validated['received_by_name'] = $this->catalogReceiverName($validated['received_by_name'])
+            ?? $validated['received_by_name'];
+
+        return $validated;
     }
 
     /**
@@ -105,5 +132,45 @@ class UpsertDeliveryRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    private function receivedByNameMustBeKnown(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === $this->savedReceivedByName()) {
+                return;
+            }
+
+            if ($this->catalogReceiverName($value) === null) {
+                $fail("The receiver must be one of the company's receivers.");
+            }
+        };
+    }
+
+    private function savedReceivedByName(): ?string
+    {
+        $record = $this->route('record');
+
+        if (! $record instanceof Record) {
+            return null;
+        }
+
+        return Delivery::query()
+            ->where('record_id', $record->getKey())
+            ->value('received_by_name');
+    }
+
+    private function catalogReceiverName(string $name): ?string
+    {
+        $record = $this->route('record');
+
+        if (! $record instanceof Record || $record->company_id === null) {
+            return null;
+        }
+
+        return CompanyReceiver::query()
+            ->where('company_id', $record->company_id)
+            ->whereRaw('LOWER(BTRIM(name)) = LOWER(BTRIM(?))', [$name])
+            ->value('name');
     }
 }
