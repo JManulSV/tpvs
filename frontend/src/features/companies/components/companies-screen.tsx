@@ -16,6 +16,7 @@ import { CompaniesPagination } from "./companies-pagination";
 import { CompaniesSkeleton } from "./companies-skeleton";
 import { CompaniesTable } from "./companies-table";
 import { CompanyCreatedNotice } from "./company-created-notice";
+import { CompanyReceiversDialog } from "./company-receivers-dialog";
 import { CreateCompanyContainer } from "./create-company-container";
 import { DeleteCompanyDialog } from "./delete-company-dialog";
 import { EditCompanyContainer } from "./edit-company-container";
@@ -36,6 +37,9 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deletingCompany, setDeletingCompany] = useState<Company | null>(null);
+  const [isReceiversOpen, setIsReceiversOpen] = useState(false);
+  const [receiversCompany, setReceiversCompany] = useState<Company | null>(null);
+  const receiversOpenerRef = useRef<HTMLElement | null>(null);
   const deleteOpenerRef = useRef<HTMLElement | null>(null);
   const createOpenerRef = useRef<HTMLElement | null>(null);
   const editOpenerRef = useRef<HTMLElement | null>(null);
@@ -47,6 +51,8 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
     setEditingCompany(null);
     setIsDeleteOpen(false);
     setDeletingCompany(null);
+    setIsReceiversOpen(false);
+    setReceiversCompany(null);
     setSuccessMessage(null);
     setCreatedCompanyId(null);
   });
@@ -79,6 +85,12 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
     setCreatedCompanyId(null);
     setEditingCompany(company);
     setIsEditOpen(true);
+  }
+
+  function openReceivers(company: Company, opener: HTMLElement | null) {
+    receiversOpenerRef.current = opener;
+    setReceiversCompany(company);
+    setIsReceiversOpen(true);
   }
 
   function openDelete(company: Company, opener: HTMLElement | null) {
@@ -133,7 +145,7 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
   }
 
   // Row actions exist only for `EDITOR`; viewers get no menu.
-  const rowActions = isEditor ? { onEdit: openEdit, onDelete: openDelete } : undefined;
+  const rowActions = isEditor ? { onEdit: openEdit, onReceivers: openReceivers, onDelete: openDelete } : undefined;
 
   function content() {
     if (showSkeleton) {
@@ -210,6 +222,12 @@ export function CompaniesScreen({ role }: { role: AuthUser["role"] }) {
             onOpenChange={setIsCreateOpen}
             open={isCreateOpen}
             openerRef={createOpenerRef}
+          />
+          <CompanyReceiversDialog
+            company={receiversCompany}
+            onOpenChange={setIsReceiversOpen}
+            open={isReceiversOpen}
+            openerRef={receiversOpenerRef}
           />
           <DeleteCompanyDialog
             company={deletingCompany}

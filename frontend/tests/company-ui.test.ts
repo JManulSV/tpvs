@@ -42,7 +42,7 @@ const impact: CompanyDeletionImpact = {
   receivers_count: 2,
 };
 
-const actions = { onEdit: () => undefined, onDelete: () => undefined };
+const actions = { onEdit: () => undefined, onReceivers: () => undefined, onDelete: () => undefined };
 
 /** Dialog parts need a Dialog root; `open` renders its children without a portal. */
 function inDialog(child: ReturnType<typeof createElement>): string {
@@ -164,12 +164,14 @@ describe("deletion summary lines", () => {
         deliveries_count: 1,
         images_count: 0,
         history_events_count: 1,
+        receivers_count: 0,
       }),
     ).toEqual([
       "0 registros",
       "1 entrega",
       "0 imágenes",
       "1 evento de historial",
+      "0 personas que reciben",
     ]);
   });
 

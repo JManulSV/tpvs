@@ -72,6 +72,7 @@ export function getDeletionImpactLines(impact: CompanyDeletionImpact): string[] 
     pluralize(impact.deliveries_count, "entrega", "entregas"),
     pluralize(impact.images_count, "imagen", "imágenes"),
     pluralize(impact.history_events_count, "evento de historial", "eventos de historial"),
+    pluralize(impact.receivers_count, "persona que recibe", "personas que reciben"),
   ];
 }
 
