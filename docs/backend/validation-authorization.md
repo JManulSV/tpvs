@@ -60,6 +60,13 @@ The Records API contract is documented in [`api-contract.md`](api-contract.md). 
 
 Every mutation must authorize on the backend, including requests made directly to Laravel or through the BFF. Client-hidden controls are only presentation.
 
+## Company Receivers (SPEC 41)
+
+- `CompanyReceiverPolicy::create()`, `update()` and `delete()` allow only `EDITOR`. Reading the list follows `CompanyPolicy::view()` (`EDITOR` and `VIEWER`).
+- `StoreCompanyReceiverRequest` and `UpdateCompanyReceiverRequest` authorize before validating, so a `VIEWER` gets `403` even with an invalid payload. Both share the rules of `ValidatesCompanyReceiverName`: trimmed required name up to 255 characters, optional boolean `is_default`, and a duplicate check within the company that excludes the receiver itself on update.
+- Setting the default runs in `SetDefaultCompanyReceiver` under the company row lock; the partial unique index backs it up.
+- `UpsertDeliveryRequest` checks `received_by_name` against the record's company catalog and against the value already saved on that record's delivery, and stores the catalog spelling. The check is on the request, so the action only persists validated data.
+
 ## Record Images (SPEC 05)
 
 The image endpoint contract is documented in [`api-contract.md`](api-contract.md).
@@ -129,7 +136,7 @@ Require `auth:sanctum` on both routes. Authorize reads through the parent Record
 
 ### HTTP and Business Validation
 
-`PUT /api/records/{record}/delivery` replaces the complete preparation. Validate a required valid `delivery_date`, a required trimmed `delivered_by_name`, an optional nullable `received_by_name`, and a required `denominations` array. A denomination value must be a decimal string with at most two decimals from the official set `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, and `0.50`. Quantity must be an integer greater than or equal to zero. Reject prohibited client fields such as `prepared_return_amount`, `record_id`, `status`, `source`, `reason`, `document_return_amount`, `customer_will_give_change`, `change_amount`, or aggregate totals.
+`PUT /api/records/{record}/delivery` replaces the complete preparation. Validate a required valid `delivery_date`, a required trimmed `delivered_by_name`, an optional nullable `received_by_name` that must be empty, the value already saved, or a receiver of the record's company (SPEC 41), and a required `denominations` array. A denomination value must be a decimal string with at most two decimals from the official set `1000`, `500`, `200`, `100`, `50`, `20`, `10`, `5`, `2`, `1`, and `0.50`. Quantity must be an integer greater than or equal to zero. Reject prohibited client fields such as `prepared_return_amount`, `record_id`, `status`, `source`, `reason`, `document_return_amount`, `customer_will_give_change`, `change_amount`, or aggregate totals.
 
 Discard zero-quantity rows before duplicate validation and persistence. Two positive rows with the same normalized denomination return `422`. An empty breakdown is valid only when the current Record return total is `0.00`; the save-time tolerance does not change this constraint.
 

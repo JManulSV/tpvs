@@ -11,7 +11,7 @@ Details go in the SPEC, not here.
 
 - [ ] **Standard Docker service names** — rename `tpvs-backend`, `tpvs-postgres`, etc. to `backend`, `postgres`… so containers are `tpvs-backend-1` instead of `tpvs-tpvs-backend-1`, in dev and prod; this changes the internal hosts, `.env`, the `Makefile`, `CLAUDE.md`, and the documentation, and keeps the volume keys. Excluded from SPEC 26. Priority: low. (2026-11-24)
 
-- [ ] **Production backups** — scheduled backup and tested restore of PostgreSQL together with the private image volume (`tpvs-backend-storage`); excluded from SPEC 40, planned as SPEC 41 (version 1.1.0). Decided: weekly, on the production PC's local disk for now; the first use of the restore is moving the current development data to production. Priority: high. (2026-12-16)
+- [ ] **Production backups** — scheduled backup and tested restore of PostgreSQL together with the private image volume (`tpvs-backend-storage`); excluded from SPEC 40, planned for a later SPEC (version 1.1.0). Decided: weekly, on the production PC's local disk for now; the first use of the restore is moving the current development data to production. Priority: high. (2026-12-16)
 
 - [ ] **Show the version in the app** — read `VERSION` and show it in the UI (footer or user menu) to know which version runs in production. Priority: low. (2026-12-17)
 

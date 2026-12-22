@@ -2,7 +2,7 @@
 
 ## SPECs
 
-SPEC 03 (catalog), SPEC 23 (redesign, templates `Companies`, `CompaniesNew`, `CompaniesMobile`), SPEC 35 (rename and delete). Status: [`../../roadmap.md`](../../roadmap.md).
+SPEC 03 (catalog), SPEC 23 (redesign, templates `Companies`, `CompaniesNew`, `CompaniesMobile`), SPEC 35 (rename and delete), SPEC 41 (people who receive deliveries). Status: [`../../roadmap.md`](../../roadmap.md).
 
 ## Goal and Scope
 
@@ -57,6 +57,15 @@ Rename and delete are SPEC 35. A company detail screen (`/companies/[id]`) is st
 - The «Eliminar empresa» button stays disabled until the impact has loaded and the typed text equals the company name (surrounding spaces ignored, as the backend does). Closing is blocked while the request is pending.
 - On success the dialog closes, the list refreshes and «Empresa eliminada» appears. If the deleted company was the only one on the current page, the list goes back one page. Records, dashboard and reports are invalidated so no view shows the deleted company.
 - The footer note «Los nombres se pueden corregir desde el menú de cada empresa» is shown to `EDITOR` only.
+
+## Company receivers (SPEC 41)
+
+- The row menu of each company, shown only to `EDITOR`, has «Personas que reciben». It opens a dialog with the company's receivers: a Dialog from `md` up and a bottom Sheet below it, as in the other company dialogs.
+- The dialog has three states: loading («Cargando personas…»), an error with «Reintentar», and the empty message «Esta empresa aún no tiene personas que reciben».
+- Adding happens at the top with the name field. Each row shows the name, a «Predeterminada» badge when it is the default, and the actions «Editar» (inline), «Marcar como predeterminada» (or «Quitar predeterminada» on the current default), and «Eliminar».
+- «Eliminar» asks for confirmation and says that saved deliveries keep the name. A duplicate name shows the backend message on the field.
+- Closing is blocked while a request is pending. The screen resets the dialog with `useResetOnHide`.
+- The delete company dialog lists the receivers count in its summary (`receivers_count`).
 
 ## Interaction and Visual Scope
 

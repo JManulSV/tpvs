@@ -29,7 +29,8 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | — | Physical record deletion, `CANCELED` removed, daily purge of `ERROR` records older than 30 days, four dashboard cards | 37 | Complete |
 | 8.16 | End-to-end integration (journey test, `VIEWER` authorization matrix, real-model checkpoint) | 38 | Complete |
 | 8.17 | Release testing (release checklist, coverage gaps, real-model checkpoint) | 39 | Complete |
-| 8.18 | Office LAN deployment (single PC, HTTPS with an internal CA, user commands) | 40 | Complete; backups pending (SPEC 41) |
+| 8.18 | Office LAN deployment (single PC, HTTPS with an internal CA, user commands) | 40 | Complete; backups pending (see [`BACKLOG.md`](BACKLOG.md)) |
+| — | Company receivers («Recibe» chosen from a per-company catalog, quick add from the delivery) | 41 | Pending checkpoint |
 
 ## Pending Phases
 
@@ -47,7 +48,7 @@ Deploy on the office LAN. A single Ubuntu Server PC hosts Next.js, Laravel, Post
 
 **Checkpoint:** a real workflow completed from another office workstation. Passed on 2026-12-17; see [`frontend/verification-log.md`](frontend/verification-log.md#production-deployment-spec-40).
 
-**Pending:** backups with a tested restore (SPEC 41, not written yet).
+**Pending:** backups with a tested restore (not written yet; see [`BACKLOG.md`](BACKLOG.md)).
 
 ## Definition of Done
 
