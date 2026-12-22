@@ -2,7 +2,7 @@
 
 ## SPECs
 
-SPEC 11 (preparation), SPEC 12 (Word), SPEC 14 (cash adjustment and customer change), SPEC 22 (redesign), SPEC 28 (transfer and cash split with an extra cash commission), SPEC 32 (new Word receipt layout). Status: [`../../roadmap.md`](../../roadmap.md).
+SPEC 11 (preparation), SPEC 12 (Word), SPEC 14 (cash adjustment and customer change), SPEC 22 (redesign), SPEC 28 (transfer and cash split with an extra cash commission), SPEC 32 (new Word receipt layout), SPEC 41 (receiver catalog for «Recibe»). Status: [`../../roadmap.md`](../../roadmap.md).
 
 **Pending:** manual browser verification of the SPEC 22 layout ([Delivery preparation screen (SPEC 22)](#delivery-preparation-screen-spec-22)).
 
@@ -141,6 +141,15 @@ Blocked generation returns `409 DOCUMENT_GENERATION_BLOCKED` with `details.reaso
 | `IMAGE_UNAVAILABLE` | No se pudo leer la imagen del registro. |
 
 For `CASH_MISMATCH` and `CHANGE_REQUIRED`, the backend includes `expected_amount`, `cash_amount`, and `difference`. Because the error body arrives as a `Blob`, the service parses it as JSON before mapping the reason.
+
+## «Recibe» from the company catalog (SPEC 41)
+
+- «Recibe» is a select with the company's receivers. Its options are «Sin nombre», each receiver in name order, the saved name when it is no longer in the catalog (marked «no está en la lista»), and «Agregar persona…».
+- «Agregar persona…» opens a quick-add dialog. It creates the person with `is_default = false`, selects it, and it appears in `/companies` afterwards.
+- A new delivery (no saved delivery) starts with the company's default receiver, once, and only while the user has not chosen a name. A saved delivery keeps what it has, even an empty name.
+- If the receivers list fails, the select shows an error with «Reintentar» and keeps the current value.
+- A backend `422` on `received_by_name` shows under the field.
+- Pure helpers live in `features/deliveries/utils.ts` (`buildReceiverOptions`, `defaultReceiverName`, `receiverSelectValue`).
 
 ## UI Behavior
 

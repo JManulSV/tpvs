@@ -1,9 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch, type FieldPath } from "react-hook-form";
 import { FormField, fieldErrorProps } from "@/components/form-field";
+import { useCompanyReceivers } from "@/features/companies/hooks/use-company-receivers";
 import type { RecordDetailView } from "@/features/records/types";
 import { useResetOnHide } from "@/hooks/use-reset-on-hide";
 import { formatMoney } from "@/lib/format";
@@ -14,6 +15,7 @@ import { DeliveryApiError, documentBlockedMessages, type Delivery, type Delivery
 import {
   buildDeliveryFormValues,
   centsToAmount,
+  defaultReceiverName,
   deliverySplitPreview,
   denominationBreakdownKey,
   documentReturnOptions,
@@ -33,6 +35,7 @@ import { DeliveryCashBreakdown } from "./delivery-cash-breakdown";
 import { DeliveryImageCard } from "./delivery-image-card";
 import { DeliveryReadinessCard } from "./delivery-readiness-card";
 import { DeliveryReturnSplit, type SplitAmounts } from "./delivery-return-split";
+import { ReceivedBySelect } from "./received-by-select";
 import { DeliverySectionHeader } from "./delivery-section-header";
 import { DocumentAmountGroup } from "./document-amount-group";
 
@@ -71,6 +74,24 @@ export function DeliveryForm({
   const [splitServerError, setSplitServerError] = useState<SplitError | null>(null);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+
+  // «Recibe» (SPEC 41): a new delivery starts with the company's default receiver, once,
+  // and only while the user has not chosen a name.
+  const companyId = record.company?.id ?? null;
+  const receiversQuery = useCompanyReceivers(companyId ?? 0, companyId !== null);
+  const receivedTouched = useRef(false);
+  const presetApplied = useRef(false);
+
+  useEffect(() => {
+    if (delivery !== null || presetApplied.current || receivedTouched.current || !receiversQuery.isSuccess) return;
+
+    presetApplied.current = true;
+    const name = defaultReceiverName(receiversQuery.data);
+
+    if (name !== null && form.getValues("received_by_name") === "") {
+      form.setValue("received_by_name", name, { shouldDirty: true });
+    }
+  }, [delivery, form, receiversQuery.data, receiversQuery.isSuccess]);
 
   // Save and generate errors describe the last attempt; a later visit starts without them.
   useResetOnHide(() => {
@@ -159,6 +180,12 @@ export function DeliveryForm({
   });
   const blocks = getDeliveryBlocks({ hasImage, mismatch, errors: [saveError, generateError] });
   const errors = form.formState.errors;
+
+  function handleReceivedByChange(name: string) {
+    receivedTouched.current = true;
+    form.clearErrors("received_by_name");
+    form.setValue("received_by_name", name, { shouldDirty: true });
+  }
 
   function handleQuantityChange(index: number, quantity: string) {
     form.setValue(`denominations.${index}.quantity`, quantity, { shouldDirty: true });
@@ -326,13 +353,13 @@ export function DeliveryForm({
                   id="received-by-name"
                   label="Recibe"
                 >
-                  <input
-                    {...fieldErrorProps("received-by-name", errors.received_by_name?.message)}
-                    className={fieldControl}
+                  <ReceivedBySelect
+                    companyId={companyId}
+                    disabled={isSaving}
+                    error={errors.received_by_name?.message}
                     id="received-by-name"
-                    maxLength={255}
-                    type="text"
-                    {...form.register("received_by_name")}
+                    onChange={handleReceivedByChange}
+                    value={values.received_by_name}
                   />
                 </FormField>
               </fieldset>

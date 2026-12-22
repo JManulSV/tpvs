@@ -368,3 +368,24 @@ No finding was added to the backlog. No finding blocks the journey.
 **Also checked:** running `generate-certs.sh` twice in a temporary folder kept the CA and issued a new server certificate; `laravel.log` had no mention of a password.
 
 **Not checked in this run:** `users:reset-password` in production, installing the CA on an Ubuntu computer, and the backend and frontend test suites, which must run on the development PC because the development stack shares containers and volumes with production.
+
+## Company receivers (SPEC 41)
+
+**Browser checkpoint, EDITOR (2026-12-21).** Playwright drove the local stack, signed in as the seeded `editor@test.com` (`EDITOR`) with the seed password from `TestUsersSeeder`. Throwaway data: the company `QA SPEC 41 prueba` (id 29), its manual record `57` (confirmed, 1 movement, week 50 of 2026) and the receivers `QA Receptor A`, `B` and `C`. Everything was deleted through the UI afterwards: receiver `A` and `C` one at a time, and the company with its record, delivery and history (`company.deleted … records=1 deliveries=1 history_events=2`). Companies went back to 18 and no receiver remained for id 29.
+
+| Case | Result |
+| --- | --- |
+| The company menu shows «Personas que reciben» between «Editar» and «Eliminar» | Pass |
+| Empty state «Esta empresa aún no tiene personas que reciben.» | Pass |
+| Add two receivers; both appear in the list | Pass |
+| Mark `A` as default, then `B`: the badge moves and the one-default rule holds | Pass |
+| Duplicate name `  qa receptor a  ` shows «A receiver with this name already exists for this company.» under the field (422) | Pass |
+| Delete `A` through the confirmation; `B` stays default | Pass |
+| New delivery preselects the default receiver («QA Receptor B») | Pass |
+| «Recibe» lists «Sin nombre», the catalog names and «Agregar persona…» | Pass |
+| Quick add «QA Receptor C» creates it in the catalog and selects it; saving stores `received_by_name` = `QA Receptor C` (checked with `GET /api/records/57/delivery`) | Pass |
+| After deleting `C` from the catalog, the saved delivery still shows «QA Receptor C · no está en la lista» | Pass |
+
+**Observed, not explained:** on the first load of the delivery screen after the quick add, the console showed two `409` responses from `GET /api/records/57/delivery`. The API returned `200` (`data: null`) when called again, a fresh load had no console errors, and the Laravel log had no matching exception. Not reproduced.
+
+**Browser checkpoint, VIEWER (confirmed by the user, 2026-12-22).** The user signed in as `VIEWER` and confirmed: the «Personas que reciben» item does not appear in the `/companies` actions menu; the user sees the receiver name only as read-only, cannot edit it, cannot add a receiver, and cannot see the component that manages the receivers. The `VIEWER` 403s on the write endpoints are covered by `CompanyReceiversApiTest::test_viewer_cannot_write_receivers` and `ViewerAuthorizationMatrixTest`.

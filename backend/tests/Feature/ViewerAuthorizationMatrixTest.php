@@ -8,6 +8,7 @@ use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\AiProcessing;
 use App\Models\Company;
+use App\Models\CompanyReceiver;
 use App\Models\Image;
 use App\Models\Record;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -71,6 +72,9 @@ class ViewerAuthorizationMatrixTest extends TestCase
             'POST api/companies',
             'PUT api/companies/{company}',
             'DELETE api/companies/{company}',
+            'POST api/companies/{company}/receivers',
+            'PUT api/companies/{company}/receivers/{receiver}',
+            'DELETE api/companies/{company}/receivers/{receiver}',
             'POST api/records',
             'POST api/records/from-image',
             'POST api/records/{record}/ai-processing/retry',
@@ -136,6 +140,21 @@ class ViewerAuthorizationMatrixTest extends TestCase
                 $company = Company::factory()->create();
 
                 return ['DELETE', '/api/companies/'.$company->id, ['confirm_name' => $company->name]];
+            })(),
+            'POST api/companies/{company}/receivers' => (function (): array {
+                $company = Company::factory()->create();
+
+                return ['POST', '/api/companies/'.$company->id.'/receivers', ['name' => 'Ana López']];
+            })(),
+            'PUT api/companies/{company}/receivers/{receiver}' => (function (): array {
+                $receiver = CompanyReceiver::factory()->create(['name' => 'Ana López']);
+
+                return ['PUT', '/api/companies/'.$receiver->company_id.'/receivers/'.$receiver->id, ['name' => 'Ana Lopez']];
+            })(),
+            'DELETE api/companies/{company}/receivers/{receiver}' => (function (): array {
+                $receiver = CompanyReceiver::factory()->create();
+
+                return ['DELETE', '/api/companies/'.$receiver->company_id.'/receivers/'.$receiver->id, []];
             })(),
             'POST api/records' => (function (): array {
                 $company = Company::factory()->create();

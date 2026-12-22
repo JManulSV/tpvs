@@ -3,6 +3,7 @@
 namespace Tests\Support\Concerns;
 
 use App\Enums\RecordStatus;
+use App\Models\CompanyReceiver;
 use App\Models\Delivery;
 use App\Models\Record;
 
@@ -26,6 +27,9 @@ trait BuildsDeliveryPayloads
             'income' => '10000.00',
             'order' => 1,
         ]);
+
+        // SPEC 41: the delivery's received_by_name must come from the company's receivers.
+        CompanyReceiver::factory()->create(['company_id' => $record->company_id, 'name' => 'Juan Perez']);
 
         return $record;
     }

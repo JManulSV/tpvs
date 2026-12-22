@@ -1,6 +1,6 @@
 "use client";
 
-import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
+import { EllipsisVertical, Pencil, Trash2, Users } from "lucide-react";
 import { useRef } from "react";
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import type { Company } from "../types";
 /** `opener` is the trigger button, where focus returns when the dialog closes. */
 export type CompanyRowActions = {
   onEdit: (company: Company, opener: HTMLElement | null) => void;
+  onReceivers: (company: Company, opener: HTMLElement | null) => void;
   onDelete: (company: Company, opener: HTMLElement | null) => void;
 };
 
@@ -42,6 +43,10 @@ export function CompanyActionsMenu({ company, actions }: CompanyActionsMenuProps
         <DropdownMenuItem onClick={() => actions.onEdit(company, triggerRef.current)}>
           <Pencil aria-hidden="true" />
           Editar
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => actions.onReceivers(company, triggerRef.current)}>
+          <Users aria-hidden="true" />
+          Personas que reciben
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => actions.onDelete(company, triggerRef.current)} variant="destructive">

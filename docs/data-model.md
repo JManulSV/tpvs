@@ -56,10 +56,29 @@ Catalog of companies.
 
 Relationship:
 - `Company 0:N Record`; a provisional IMAGE Record may not yet match a catalog company.
+- `Company 0:N CompanyReceiver` (SPEC 41); deleting the company deletes its receivers.
 
 Important rule:
 - Company names can be corrected by an `EDITOR` (SPEC 35). Reports and documents show the current name; history changes keep the name they stored.
 - Deleting a company is an explicit, irreversible action (`DeleteCompany`, SPEC 35). It removes the company, its records and their images, AI processings, deliveries, cash denominations, history events and history changes, in one transaction. Foreign keys stay `restrictOnDelete`, so nothing else deletes records or history by accident. Image files are removed from disk after the commit.
+
+### CompanyReceiver (`company_receivers`, SPEC 41)
+
+A person who can receive a delivery, per company. It is a catalog, not a foreign key from `deliveries`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| id | bigint | Yes | Primary key |
+| company_id | FK | Yes | References `companies`, `cascadeOnDelete` |
+| name | string(255) | Yes | Trimmed; `CHECK length(btrim(name)) > 0` |
+| is_default | boolean | Yes | Default `false` |
+| created_at, updated_at | timestamp | Yes | Audit timestamps |
+
+Indexes:
+- `company_receivers_company_normalized_name_unique`: unique on `(company_id, LOWER(BTRIM(name)))`.
+- `company_receivers_one_default_per_company`: unique partial index on `(company_id) WHERE is_default`.
+
+`deliveries.received_by_name` is unchanged: a nullable string copy of the name.
 
 ## 4. Record
 
@@ -195,7 +214,7 @@ Represents the single editable delivery preparation associated with a confirmed 
 | record_id | FK | Yes | References `Record`; unique to enforce at most one Delivery per Record |
 | delivery_date | date | Yes | Planned or actual date of delivery |
 | delivered_by_name | string | Yes | Person who delivers the cash |
-| received_by_name | string | No | Person who receives the cash |
+| received_by_name | string | No | Person who receives the cash: a copy of the name of a receiver in the company's catalog (SPEC 41), not a foreign key. Changing or deleting the receiver does not change it |
 | prepared_return_amount | decimal(12,2) | Yes | Return amount derived from the current Record total when the preparation was saved; used to detect stale preparation |
 | requested_cash_amount | decimal(12,2) | Yes | Cash the customer asks for (SPEC 28), entered by the Editor; `CHECK 0 <= x <= prepared_return_amount`. The rest of the official return goes by transfer |
 | cash_commission_percentage | decimal(5,2) | Yes | Extra commission applied only to the cash (SPEC 28), entered by the Editor per Delivery; `CHECK 0 <= x <= 100` |

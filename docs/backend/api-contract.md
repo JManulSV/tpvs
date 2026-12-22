@@ -113,6 +113,10 @@ Covered by `CompaniesApiTest`.
 | `PUT` | `/api/companies/{id}` | Rename a company. | Authenticated `EDITOR` only |
 | `GET` | `/api/companies/{id}/deletion-impact` | Count what deleting the company would remove. Read-only. | Authenticated `EDITOR` only |
 | `DELETE` | `/api/companies/{id}` | Delete a company and everything derived from it. Requires `confirm_name`. | Authenticated `EDITOR` only |
+| `GET` | `/api/companies/{id}/receivers` | List the people who receive deliveries for the company (SPEC 41). | Authenticated `EDITOR` or `VIEWER` |
+| `POST` | `/api/companies/{id}/receivers` | Add a receiver (SPEC 41). | Authenticated `EDITOR` only |
+| `PUT` | `/api/companies/{id}/receivers/{receiver}` | Rename a receiver or change its default flag (SPEC 41). | Authenticated `EDITOR` only |
+| `DELETE` | `/api/companies/{id}/receivers/{receiver}` | Delete a receiver (SPEC 41). | Authenticated `EDITOR` only |
 
 ### List and Search
 
@@ -165,7 +169,8 @@ Successful creation returns `201` with `{ "data": { "id": 1, "name": "Acme", "cr
     "records_by_status": { "CONFIRMED": 3, "NEEDS_REVIEW": 1, "ERROR": 1 },
     "deliveries_count": 2,
     "images_count": 4,
-    "history_events_count": 17
+    "history_events_count": 17,
+    "receivers_count": 2
   }
 }
 ```
@@ -180,6 +185,27 @@ Successful creation returns `201` with `{ "data": { "id": 1, "name": "Acme", "cr
 - A failure inside the transaction rolls everything back.
 - Each successful deletion writes one Laravel log line at `info`: `company.deleted user_id=… company_id=… company_name="…" records=… deliveries=… images=… history_events=…`.
 - `404` for an unknown id, `403` for `VIEWER`, `401` without a session.
+
+### Company Receivers (SPEC 41)
+
+Receivers are the people who can receive a delivery, kept per company. The delivery stores a copy of the name in `received_by_name`, not a key to the receiver, so editing or deleting a receiver never changes saved deliveries, their history, the Word document or the Excel. Covered by `CompanyReceiversApiTest`.
+
+`GET /api/companies/{id}/receivers` returns `200` with `{ "data": [...] }`, without pagination, ordered by `name`. Each item has `id`, `company_id`, `name`, `is_default`, and `created_at`. It returns only the receivers of that company.
+
+`POST /api/companies/{id}/receivers` accepts `{ "name": "Ana López", "is_default": false }` and returns `201` with `{ "data": { ... } }`. `is_default` is optional and defaults to `false`.
+
+`PUT /api/companies/{id}/receivers/{receiver}` accepts `{ "name": "Ana López", "is_default": true }` and returns `200` with `{ "data": { ... } }`. When `is_default` is omitted, the current default is kept, so a rename does not touch it.
+
+`DELETE /api/companies/{id}/receivers/{receiver}` returns `204` without a body.
+
+Rules:
+
+- `name` is required, trimmed, and at most 255 characters.
+- A name equivalent to **another** receiver of the **same** company (trimmed, case-insensitive) returns `422` with `errors.name = ["A receiver with this name already exists for this company."]`. The same name in another company is valid. Changing only the case or spacing of the same receiver is valid. The `company_receivers_company_normalized_name_unique` index resolves concurrent writes the same way.
+- Setting `is_default = true` clears the previous default of the company in the same transaction, with the company row locked. The partial unique index `company_receivers_one_default_per_company` is the last guard. A company can have no default: unmarking one, or deleting the default receiver, leaves none.
+- The `{receiver}` binding is scoped to the company in the URL: a receiver of another company returns `404`.
+- `404` for an unknown company or receiver, `403` for `VIEWER` on `POST`, `PUT` and `DELETE`, `401` without a session.
+- Deleting a company removes its receivers through the cascading foreign key. `deletion-impact` reports them as `receivers_count`.
 
 ## Records (SPEC 04, 07, 09, 10, 31)
 
@@ -401,6 +427,7 @@ Rules:
 - `delivery_date` is required and must be a valid date.
 - `delivered_by_name` is required, trimmed, non-empty, and at most 255 characters.
 - `received_by_name` is optional and nullable, trimmed, and at most 255 characters; an empty value is normalized to `null`.
+- `received_by_name` must be empty, equal to the value already saved on this record's delivery, or a receiver of the record's company (SPEC 41). A receiver matches without case or outer spaces, and the catalog spelling is stored. Any other value returns `422` with `errors.received_by_name = ["The receiver must be one of the company's receivers."]`. An already saved name that has left the catalog stays valid on later saves.
 - `requested_cash_amount` is a required decimal string, at least `0`, with at most two decimals.
 - `cash_commission_percentage` is a required decimal string between `0` and `100` with at most two decimals; `0` is valid.
 - Laravel calculates, with half-up rounding to the cent: `transfer_amount = return − requested_cash_amount`, `cash_commission = requested_cash_amount × cash_commission_percentage`, and `cash_amount = requested_cash_amount − cash_commission`. For return `200.00`, `100.00` at `10.00`% gives transfer `100.00`, commission `10.00`, and cash `90.00`.

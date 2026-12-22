@@ -96,6 +96,7 @@ class CompanyController extends Controller
                 'deliveries_count' => $counts['deliveries_count'],
                 'images_count' => $counts['images_count'],
                 'history_events_count' => $counts['history_events_count'],
+                'receivers_count' => $counts['receivers_count'],
             ],
         ]);
     }

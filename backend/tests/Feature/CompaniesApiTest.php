@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\RecordStatus;
 use App\Enums\UserRole;
 use App\Models\Company;
+use App\Models\CompanyReceiver;
 use App\Models\Delivery;
 use App\Models\HistoryEvent;
 use App\Models\Image;
@@ -310,7 +311,21 @@ class CompaniesApiTest extends TestCase
                 'deliveries_count' => 1,
                 'images_count' => 2,
                 'history_events_count' => 4,
+                'receivers_count' => 0,
             ]]);
+    }
+
+    public function test_deletion_impact_counts_the_company_receivers(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        CompanyReceiver::factory()->count(2)->for($company)->create();
+        CompanyReceiver::factory()->create();
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->getJson('/api/companies/'.$company->id.'/deletion-impact')
+            ->assertOk()
+            ->assertJsonPath('data.receivers_count', 2);
     }
 
     public function test_deletion_impact_returns_zeros_and_empty_status_object_for_company_without_records(): void
@@ -328,6 +343,7 @@ class CompaniesApiTest extends TestCase
                 'deliveries_count' => 0,
                 'images_count' => 0,
                 'history_events_count' => 0,
+                'receivers_count' => 0,
             ]]);
     }
 

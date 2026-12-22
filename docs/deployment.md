@@ -4,7 +4,7 @@ Guía para dejar TPVS funcionando en **una sola PC con Ubuntu Server** de la ofi
 
 Los comandos se ejecutan en la PC de producción, salvo que se indique otra cosa. Cada paso se puede repetir.
 
-Los respaldos todavía no están automatizados: están previstos como SPEC 41 (ver [`BACKLOG.md`](BACKLOG.md)). Mientras tanto, hacer la copia manual del paso 9 antes de cada actualización.
+Los respaldos todavía no están automatizados: están previstos para un SPEC posterior (ver [`BACKLOG.md`](BACKLOG.md)). Mientras tanto, hacer la copia manual del paso 9 antes de cada actualización.
 
 ## 1. Requisitos
 
@@ -232,7 +232,7 @@ Firefox no usa el almacén del sistema por defecto. Para que lo use:
 
 ## 9. Actualizar la aplicación
 
-Antes de actualizar, guardar una copia de la base de datos. Las migraciones se aplican solas, y hasta que exista el SPEC 41 esta copia es la única forma de volver atrás:
+Antes de actualizar, guardar una copia de la base de datos. Las migraciones se aplican solas, y hasta que existan respaldos automáticos esta copia es la única forma de volver atrás:
 
 ```bash
 cd tpvs

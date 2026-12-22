@@ -13,6 +13,7 @@ use App\Enums\UserRole;
 use App\Jobs\ProcessImageJob;
 use App\Models\AiProcessing;
 use App\Models\Company;
+use App\Models\CompanyReceiver;
 use App\Models\Delivery;
 use App\Models\DeliveryCashDenomination;
 use App\Models\HistoryChange;
@@ -193,6 +194,23 @@ class CompanyDeletionTest extends TestCase
         $this->assertDatabaseHas('history_events', ['id' => $event->id]);
         $this->assertDatabaseHas('history_changes', ['history_event_id' => $event->id]);
         Storage::disk('record_images')->assertExists('own.jpg');
+    }
+
+    public function test_deletion_removes_the_company_receivers_and_leaves_other_companies_untouched(): void
+    {
+        $company = Company::factory()->create(['name' => 'Acme']);
+        $other = Company::factory()->create(['name' => 'Beta']);
+        CompanyReceiver::factory()->for($company)->create(['name' => 'Ana', 'is_default' => true]);
+        CompanyReceiver::factory()->for($company)->create(['name' => 'Luis']);
+        $kept = CompanyReceiver::factory()->for($other)->create(['name' => 'Ana']);
+        $editor = User::factory()->create(['role' => UserRole::EDITOR]);
+
+        $this->actingAs($editor, 'web')
+            ->deleteJson('/api/companies/'.$company->id, ['confirm_name' => 'Acme'])
+            ->assertNoContent();
+
+        $this->assertDatabaseCount('company_receivers', 1);
+        $this->assertDatabaseHas('company_receivers', ['id' => $kept->id, 'company_id' => $other->id]);
     }
 
     public function test_deletion_writes_one_company_deleted_log_line_with_counts(): void

@@ -1,4 +1,5 @@
 import type { AuthUser } from "@/features/auth/types";
+import type { CompanyReceiver } from "@/features/companies/types";
 import { formatMoney } from "@/lib/format";
 import type { DeliveryFormValues } from "./schemas/delivery.schema";
 import {
@@ -473,4 +474,51 @@ export function getDeliveryBlocks({
  */
 export function canEditDeliveryScreen(role: AuthUser["role"], mode: string | string[] | undefined): boolean {
   return role === "EDITOR" && mode !== "view";
+}
+
+/** SPEC 41: the «Recibe» select. Sentinels keep the empty name and the add action apart from real names. */
+export const NO_RECEIVER_VALUE = "__no_receiver__";
+export const ADD_RECEIVER_VALUE = "__add_receiver__";
+
+export type ReceiverOption = { value: string; label: string };
+
+/** The catalog's default receiver, or null when the company has none. */
+export function defaultReceiverName(receivers: CompanyReceiver[]): string | null {
+  return receivers.find((receiver) => receiver.is_default)?.name ?? null;
+}
+
+/**
+ * Options of the «Recibe» select: «Sin nombre», the company's receivers, the saved name when
+ * it is no longer in the catalog (marked as such), and «Agregar persona…».
+ * While the list is unavailable the saved name is shown without the marker: it is unknown
+ * whether it is still in the catalog.
+ */
+export function buildReceiverOptions(
+  receivers: CompanyReceiver[],
+  currentName: string,
+  listAvailable: boolean,
+): ReceiverOption[] {
+  const options: ReceiverOption[] = [{ value: NO_RECEIVER_VALUE, label: "Sin nombre" }];
+
+  for (const receiver of receivers) {
+    options.push({ value: receiver.name, label: receiver.name });
+  }
+
+  const inCatalog = receivers.some((receiver) => receiver.name === currentName);
+
+  if (currentName !== "" && !inCatalog) {
+    options.push({
+      value: currentName,
+      label: listAvailable ? `${currentName} · no está en la lista` : currentName,
+    });
+  }
+
+  options.push({ value: ADD_RECEIVER_VALUE, label: "Agregar persona…" });
+
+  return options;
+}
+
+/** The select value for a saved name: the empty name selects «Sin nombre». */
+export function receiverSelectValue(currentName: string): string {
+  return currentName === "" ? NO_RECEIVER_VALUE : currentName;
 }

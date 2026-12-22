@@ -18,4 +18,9 @@ class Company extends Model
     {
         return $this->hasMany(Record::class);
     }
+
+    public function receivers(): HasMany
+    {
+        return $this->hasMany(CompanyReceiver::class)->orderBy('name');
+    }
 }

@@ -131,6 +131,16 @@ Validation expectations:
 - Renaming a company only to change case or spacing is valid.
 - A company can be deleted only by an `EDITOR`, with the exact name typed as confirmation (SPEC 35, see the data model).
 
+## 9a. Company Receivers Rule (SPEC 41)
+
+Each company has a catalog of people who receive deliveries, managed by an `EDITOR` in `/companies`.
+
+- A receiver has a name, unique within its company after trimming and case-insensitive comparison. The same name can exist in two companies.
+- A company has at most one default receiver. It may have none.
+- A delivery stores the receiver's name as a copy in `received_by_name`. Editing or deleting a receiver never changes a saved delivery, its history, its Word document or the Excel.
+- Choosing a receiver in a delivery is optional. A saved name that has left the catalog remains valid on later saves; a new name must be a receiver of the record's company.
+- Deleting a company deletes its receivers too.
+
 ## 10. Record Source Rule
 
 Every record has a source:
@@ -190,6 +200,7 @@ Both sources use the same financial business validation rules. Image-derived rec
 - The transfer and the extra commission do not reach reports, Excel, or the dashboard; those keep using `Record.return_amount`.
 - Preparing or updating a Delivery does not change the Record status, fields, or movements.
 - Each delivery preparation writes one history event with `delivery_id` and the authenticated user: `delivery_created` with the reason `Preparación de entrega creada`, or `delivery_updated` with `Preparación de entrega actualizada`. The event lists canonical previous/new values per field. An identical update writes no event.
+- `received_by_name` is optional. It must be empty, the value already saved on the delivery, or a receiver of the record's company (SPEC 41); the catalog spelling is stored.
 - Word generation additionally requires the Record's associated Image.
 - A manual Record may be created and confirmed without an Image; an Image must be attached before Word generation.
 
