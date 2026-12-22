@@ -30,7 +30,7 @@ A module is complete only when its code, tests, and checkpoint are verified — 
 | 8.16 | End-to-end integration (journey test, `VIEWER` authorization matrix, real-model checkpoint) | 38 | Complete |
 | 8.17 | Release testing (release checklist, coverage gaps, real-model checkpoint) | 39 | Complete |
 | 8.18 | Office LAN deployment (single PC, HTTPS with an internal CA, user commands) | 40 | Complete; backups pending (see [`BACKLOG.md`](BACKLOG.md)) |
-| — | Company receivers («Recibe» chosen from a per-company catalog, quick add from the delivery) | 41 | Pending checkpoint |
+| — | Company receivers («Recibe» chosen from a per-company catalog, quick add from the delivery) | 41 | Implemented |
 
 ## Pending Phases
 

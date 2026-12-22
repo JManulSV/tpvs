@@ -388,4 +388,4 @@ No finding was added to the backlog. No finding blocks the journey.
 
 **Observed, not explained:** on the first load of the delivery screen after the quick add, the console showed two `409` responses from `GET /api/records/57/delivery`. The API returned `200` (`data: null`) when called again, a fresh load had no console errors, and the Laravel log had no matching exception. Not reproduced.
 
-**Not checked:** the `VIEWER` checkpoint (`viewer@test.com`, the same seed password), which is still pending. Until it is logged, SPEC 41 stays `Approved` and roadmap row 41 stays «Pending checkpoint».
+**Browser checkpoint, VIEWER (confirmed by the user, 2026-12-22).** The user signed in as `VIEWER` and confirmed: the «Personas que reciben» item does not appear in the `/companies` actions menu; the user sees the receiver name only as read-only, cannot edit it, cannot add a receiver, and cannot see the component that manages the receivers. The `VIEWER` 403s on the write endpoints are covered by `CompanyReceiversApiTest::test_viewer_cannot_write_receivers` and `ViewerAuthorizationMatrixTest`.

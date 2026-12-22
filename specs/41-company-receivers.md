@@ -1,6 +1,6 @@
 # SPEC 41 — Personas que reciben por empresa
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 03, SPEC 11, SPEC 22, SPEC 35
 > **Date:** 2026-12-18
 > **Objective:** Permitir que cada empresa tenga un catálogo de personas que reciben las entregas, administrado por un `EDITOR` en `/companies`, para elegir el campo «Recibe» de la entrega desde esa lista.
@@ -146,24 +146,24 @@ Archivos nuevos en `frontend/src/features/deliveries/components/`:
 
 ## Acceptance criteria
 
-- [ ] `GET /api/companies/{id}/receivers` devuelve solo las personas de esa empresa, ordenadas por nombre, a `EDITOR` y a `VIEWER`.
-- [ ] `POST` como `EDITOR` crea la persona y devuelve `201`; un nombre equivalente al de otra persona de la misma empresa devuelve `422`; el mismo nombre en otra empresa devuelve `201`.
-- [ ] `PUT` con `is_default = true` deja exactamente una predeterminada en la empresa.
-- [ ] `DELETE` devuelve `204`; eliminar a la predeterminada deja a la empresa sin predeterminada.
-- [ ] Una persona de otra empresa en la URL devuelve `404`.
-- [ ] `VIEWER` recibe `403` en `POST`, `PUT` y `DELETE`; sin sesión, `401`.
-- [ ] Guardar una entrega con un `received_by_name` que no está en el catálogo ni es el valor ya guardado devuelve `422` en `received_by_name`.
-- [ ] Guardar una entrega existente sin cambiar un nombre que ya no está en el catálogo devuelve `200` y conserva el nombre.
-- [ ] Editar o eliminar una persona no cambia `received_by_name` de ninguna entrega, ni su Word ni el Excel.
-- [ ] Eliminar una empresa borra sus personas y `deletion-impact` muestra `receivers_count`.
-- [ ] En `/companies`, solo `EDITOR` ve «Personas que reciben»; desde el diálogo se crea, edita, elimina y marca la predeterminada, y la lista se actualiza sin recargar.
-- [ ] En la entrega, «Recibe» es un selector con las personas de la empresa del registro, «Sin nombre» y «Agregar persona…».
-- [ ] «Agregar persona…» crea la persona, la selecciona y aparece después en el diálogo de `/companies`.
-- [ ] Una entrega nueva de una empresa con predeterminada abre con esa persona seleccionada; sin predeterminada, abre con «Sin nombre».
-- [ ] Una entrega guardada con un nombre que ya no está en la lista muestra ese nombre seleccionado con la marca «no está en la lista».
-- [ ] Con «Sin nombre», el Word sigue mostrando «Nombre y firma».
-- [ ] `make test` pasa, Pint pasa en los archivos modificados, y en `frontend/` pasan `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build`.
-- [ ] El checkpoint en navegador con `EDITOR` y `VIEWER` está en `docs/frontend/verification-log.md`.
+- [x] `GET /api/companies/{id}/receivers` devuelve solo las personas de esa empresa, ordenadas por nombre, a `EDITOR` y a `VIEWER`.
+- [x] `POST` como `EDITOR` crea la persona y devuelve `201`; un nombre equivalente al de otra persona de la misma empresa devuelve `422`; el mismo nombre en otra empresa devuelve `201`.
+- [x] `PUT` con `is_default = true` deja exactamente una predeterminada en la empresa.
+- [x] `DELETE` devuelve `204`; eliminar a la predeterminada deja a la empresa sin predeterminada.
+- [x] Una persona de otra empresa en la URL devuelve `404`.
+- [x] `VIEWER` recibe `403` en `POST`, `PUT` y `DELETE`; sin sesión, `401`.
+- [x] Guardar una entrega con un `received_by_name` que no está en el catálogo ni es el valor ya guardado devuelve `422` en `received_by_name`.
+- [x] Guardar una entrega existente sin cambiar un nombre que ya no está en el catálogo devuelve `200` y conserva el nombre.
+- [x] Editar o eliminar una persona no cambia `received_by_name` de ninguna entrega, ni su Word ni el Excel.
+- [x] Eliminar una empresa borra sus personas y `deletion-impact` muestra `receivers_count`.
+- [x] En `/companies`, solo `EDITOR` ve «Personas que reciben»; desde el diálogo se crea, edita, elimina y marca la predeterminada, y la lista se actualiza sin recargar.
+- [x] En la entrega, «Recibe» es un selector con las personas de la empresa del registro, «Sin nombre» y «Agregar persona…».
+- [x] «Agregar persona…» crea la persona, la selecciona y aparece después en el diálogo de `/companies`.
+- [x] Una entrega nueva de una empresa con predeterminada abre con esa persona seleccionada; sin predeterminada, abre con «Sin nombre».
+- [x] Una entrega guardada con un nombre que ya no está en la lista muestra ese nombre seleccionado con la marca «no está en la lista».
+- [x] Con «Sin nombre», el Word sigue mostrando «Nombre y firma».
+- [x] `make test` pasa, Pint pasa en los archivos modificados, y en `frontend/` pasan `npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build`.
+- [x] El checkpoint en navegador con `EDITOR` y `VIEWER` está en `docs/frontend/verification-log.md`.
 
 ## Decisions
 
