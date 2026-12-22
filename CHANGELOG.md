@@ -10,6 +10,10 @@ The number lives in `VERSION` (and in `frontend/package.json`); each version is 
 
 ## [Unreleased]
 
+### Added
+
+- Company receivers: each company has a catalog of people who receive deliveries, managed from `/companies` by `EDITOR`. The delivery's «Recibe» is a selector over that catalog, with quick add and a default person (SPEC 41). Saved deliveries keep a copy of the name.
+
 ## [1.0.0] — 2026-12-17
 
 First production version, deployed on the office LAN (SPEC 40).
@@ -31,7 +35,7 @@ First production version, deployed on the office LAN (SPEC 40).
 
 ### Known pending
 
-- Automated backups with a tested restore (SPEC 41, planned for 1.1.0). Until then, manual backup: [`docs/deployment.md`](docs/deployment.md#9-actualizar-la-aplicación).
+- Automated backups with a tested restore (planned for a later SPEC, 1.1.0). Until then, manual backup: [`docs/deployment.md`](docs/deployment.md#9-actualizar-la-aplicación).
 
 [Unreleased]: https://github.com/JManulSV/tpvs/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/JManulSV/tpvs/releases/tag/v1.0.0
